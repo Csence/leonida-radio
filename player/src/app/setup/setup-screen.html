@@ -1,0 +1,205 @@
+<section class="panel" aria-labelledby="setup-title">
+  <h2 id="setup-title">Radio setup</h2>
+
+  @switch (lib.phase()) {
+    @case ('checking') {
+      <p class="lead">Checking the extracted files…</p>
+    }
+
+    @case ('offline') {
+      <p class="lead">The radio server can't be reached.</p>
+      <p>
+        Start <code>RadioPlayer.exe</code> again (closing its window stops the player), then try again.
+      </p>
+      <div class="actions">
+        <button type="button" class="primary" (click)="lib.check()">Try again</button>
+      </div>
+    }
+
+    @case ('extracting') {
+      @let p = progress();
+      <p class="lead">Extracting the radio from your game files…</p>
+      @if (p) {
+        <p class="step">
+          Step {{ p.stepIndex + 1 }} of {{ p.stepCount }} · <strong>{{ p.label }}</strong>
+        </p>
+      } @else {
+        <p class="step">Starting…</p>
+      }
+
+      <div
+        class="meter"
+        role="progressbar"
+        aria-label="Extraction progress"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        [attr.aria-valuenow]="pct()"
+        [attr.aria-valuetext]="pct() + '%' + (p ? ', ' + p.label : '')"
+      >
+        <b [style.width.%]="pct()"></b>
+      </div>
+      <div class="nums">
+        <span class="pct">{{ pct() }}%</span>
+        <span>
+          {{ elapsed() }} elapsed
+          @if (eta(); as left) {
+            · about {{ left }} left
+          }
+        </span>
+      </div>
+
+      @if (p) {
+        <div class="steps" aria-hidden="true">
+          @for (i of stepDots(); track i) {
+            <i [class.done]="i < p.stepIndex" [class.now]="i === p.stepIndex"></i>
+          }
+        </div>
+        <div class="meter thin" aria-hidden="true"><b [style.width.%]="p.stepPct * 100"></b></div>
+        <p class="detail">{{ p.detail || ' ' }}</p>
+      }
+
+      <p class="note">
+        The extraction runs in the radio server, so you can close this page and come back. Cancelling keeps what's
+        been written, and starting again carries on from there.
+      </p>
+      <div class="actions">
+        <button type="button" (click)="lib.cancel()" [disabled]="lib.busy()">Cancel</button>
+      </div>
+      @if (lib.job()?.log?.length) {
+        <details class="log">
+          <summary>Log</summary>
+          <pre>{{ lib.job()!.log.join('\n') }}</pre>
+        </details>
+      }
+    }
+
+    @default {
+      @let library = lib.library();
+      <!-- missing or failed -->
+      @if (lib.phase() === 'failed') {
+        @if (cancelled()) {
+          <p class="lead">Extraction cancelled.</p>
+          <p>The files written so far are kept. <strong>Resume</strong> carries on from where it stopped.</p>
+        } @else {
+          <p class="lead">The extraction didn't finish.</p>
+        }
+      } @else if (extractedBefore() && library) {
+        <p class="lead">The extraction finished, but {{ library.missingCount }} files are still missing.</p>
+      } @else if (library?.hasManifest) {
+        <p class="lead">{{ library!.missingCount }} of the extracted files are missing.</p>
+        <p>Extract again to fill them in. Files that are already there are kept, so this is quicker than the first run.</p>
+      } @else {
+        <p class="lead">The radio hasn't been extracted yet.</p>
+        <p>
+          No game audio comes with the player. It's extracted from your own copy of the game: choose the game folder and
+          the player pulls out the stations, DJs, adverts, news, podcasts and logos. This needs about 5 GB of free space
+          and takes a while.
+        </p>
+      }
+
+      @if (error(); as err) {
+        @if (!(cancelled() && !lib.refused())) {
+          <div class="error" role="alert">
+            <strong>{{ err.message }}</strong>
+            @switch (err.code) {
+              @case ('game_dir_not_found') {
+                <p>Check the path: it should be the folder that holds <code>audio.rpf</code>.</p>
+              }
+              @case ('game_files_missing') {
+                <p>The player needs the files marked ✗ below. Check that this is the game's install folder and that the game is fully installed.</p>
+              }
+              @case ('version_mismatch') {
+                <p>
+                  Station names, logos and podcasts are matched to one version of the game, so with other files some of
+                  them may be missing or wrong.
+                </p>
+                <div class="actions">
+                  <button type="button" (click)="lib.extract(true)" [disabled]="lib.busy()">Extract anyway</button>
+                </div>
+              }
+              @case ('disk_space') {
+                <p>Free up some space on that drive, then try again.</p>
+              }
+            }
+          </div>
+        }
+      }
+
+      <form class="dir" (submit)="submit($event)">
+        <label for="game-dir">Game folder</label>
+        <div class="row">
+          <input
+            id="game-dir"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="The folder that holds audio.rpf"
+            [value]="lib.gameDir()"
+            (input)="setDir($event)"
+          />
+          <button type="submit" class="primary" [disabled]="lib.busy() || !lib.gameDir().trim()">
+            {{ library?.hasManifest || cancelled() ? 'Resume' : 'Extract' }}
+          </button>
+        </div>
+      </form>
+
+      @if (gameFiles(); as g) {
+        <div class="files">
+          @if (!g.dirExists) {
+            @if (error()?.code !== 'game_dir_not_found') {
+              <p class="files-head">The game folder <code>{{ g.dir }}</code> was not found.</p>
+            }
+          } @else {
+            <p class="files-head">Game files in <code>{{ g.dir }}</code></p>
+            <ul>
+              @for (f of g.files; track f.path) {
+                <li [class.bad]="!f.found" [class.warn]="f.found && !f.sizeOk">
+                  <span class="mark" aria-hidden="true">{{ !f.found ? '✗' : f.sizeOk ? '✓' : '!' }}</span>
+                  <code>{{ f.path }}</code>
+                  <span class="what">
+                    {{ f.what }} ·
+                    @if (!f.found) {
+                      not found
+                    } @else if (f.sizeOk) {
+                      {{ gb(f.size) }}
+                    } @else {
+                      {{ gb(f.size) }}, expected {{ gb(f.expectedSize) }} (another game version)
+                    }
+                  </span>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      }
+
+      @if (library && library.hasManifest && library.missingCount) {
+        <details class="missing">
+          <summary>What's missing ({{ library.missingCount }})</summary>
+          <ul>
+            @for (m of library.missing; track m) {
+              <li><code>{{ m }}</code></li>
+            }
+            @if (library.missingCount > library.missing.length) {
+              <li>… and {{ library.missingCount - library.missing.length }} more</li>
+            }
+          </ul>
+        </details>
+      }
+
+      @if (lib.phase() === 'failed' && lib.job()?.log?.length) {
+        <details class="log" [open]="!cancelled()">
+          <summary>Log</summary>
+          <pre>{{ lib.job()!.log.join('\n') }}</pre>
+        </details>
+      }
+
+      @if (library?.hasManifest) {
+        <div class="actions secondary">
+          <button type="button" (click)="lib.playAnyway()">Play what's there</button>
+          <span class="hint">Stations with missing files may skip or stay silent.</span>
+        </div>
+      }
+    }
+  }
+</section>

@@ -1,0 +1,314 @@
+{
+  "_note": "Genre and hosts for each station, keyed by station folder, from a radio hosts chart. role is shown after the host's name. 'other' holds stations from the chart that have no extracted folder yet.",
+  "stations": {
+    "st_113d74000": {
+      "genre": "African",
+      "hosts": [
+        {
+          "name": "Burna Boy",
+          "role": "as Burna"
+        },
+        {
+          "name": "Palms Trax",
+          "role": "as Palmsy"
+        }
+      ]
+    },
+    "st_11cea9000": {
+      "genre": "Country",
+      "hosts": [
+        {
+          "name": "Morgan Wallen",
+          "role": "as MW"
+        },
+        {
+          "name": "Lana Del Rey",
+          "role": "as Delta Dawne"
+        },
+        {
+          "name": "Jeremy Dufrene",
+          "role": "as Mud Dog Mike"
+        }
+      ]
+    },
+    "st_20bc8f000": {
+      "genre": "Metal",
+      "hosts": [
+        {
+          "name": "Kerry King",
+          "role": "as DJ Kerry"
+        },
+        {
+          "name": "Tom Araya",
+          "role": "as DJ Tom"
+        },
+        {
+          "name": "Brian Posehn",
+          "role": "as Big Fan Brian"
+        }
+      ]
+    },
+    "st_1238d0000": {
+      "genre": "House",
+      "hosts": [
+        {
+          "name": "Seth Troxler",
+          "role": "as DJ Seth"
+        },
+        {
+          "name": "Antonio Carbonaro",
+          "role": "as DJ Antonio"
+        }
+      ]
+    },
+    "st_13b66d000": {
+      "genre": "Modern Latin",
+      "hosts": [
+        {
+          "name": "Bad Bunny",
+          "role": "as El Martillo"
+        },
+        {
+          "name": "RaiNao",
+          "role": "as La Gata"
+        }
+      ]
+    },
+    "st_142c16000": {
+      "genre": "Classic Hip-hop",
+      "hosts": [
+        {
+          "name": "Trina",
+          "role": "as herself"
+        },
+        {
+          "name": "Trick Daddy",
+          "role": "as himself"
+        },
+        {
+          "name": "Gucci Mane",
+          "role": "hosts The Tap In"
+        }
+      ]
+    },
+    "st_160805000": {
+      "genre": "Rock",
+      "hosts": [
+        {
+          "name": "Doug Stanhope",
+          "role": "as Doug Van Dyke"
+        }
+      ]
+    },
+    "st_16d431000": {
+      "genre": "Modern Pop",
+      "hosts": [
+        {
+          "name": "Robyn",
+          "role": "as herself"
+        },
+        {
+          "name": "Alex Consani",
+          "role": "as herself"
+        }
+      ]
+    },
+    "st_18184a000": {
+      "genre": "Blues",
+      "hosts": [
+        {
+          "name": "Buddy Guy",
+          "role": "as DJ Buddy"
+        },
+        {
+          "name": "Keith Richards",
+          "role": "as DJ Keith"
+        }
+      ]
+    },
+    "st_19296d000": {
+      "genre": "R&B",
+      "hosts": [
+        {
+          "name": "Chilli & T-Boz",
+          "role": "as themselves"
+        },
+        {
+          "name": "Craig Robinson",
+          "role": "as Liquid Wilson"
+        }
+      ]
+    },
+    "st_1ac875000": {
+      "genre": "Global Pop",
+      "hosts": [
+        {
+          "name": "Jeremy Irons",
+          "role": "as DJ Dicky"
+        }
+      ]
+    },
+    "st_1b3219000": {
+      "genre": "Jazz",
+      "hosts": [
+        {
+          "name": "Randy Brecker",
+          "role": "as DJ Randy"
+        },
+        {
+          "name": "Stanley Clarke",
+          "role": "as DJ Stanley"
+        },
+        {
+          "name": "Yussef Dayes",
+          "role": "hosts The Nook"
+        }
+      ]
+    },
+    "st_1dec2e000": {
+      "genre": "Classic Latin",
+      "hosts": [
+        {
+          "name": "Gloria Estefan",
+          "role": "as Gloria"
+        },
+        {
+          "name": "Emilio Estefan",
+          "role": "as Emilio"
+        }
+      ]
+    },
+    "st_1eb2fe000": {
+      "genre": "Reggae",
+      "hosts": [
+        {
+          "name": "Adrian Sherwood",
+          "role": "as himself"
+        }
+      ]
+    },
+    "st_1f8e04000": {
+      "genre": "Alternative Pop",
+      "hosts": [
+        {
+          "name": "The Dare",
+          "role": "as Harrison"
+        },
+        {
+          "name": "PinkPantheress",
+          "role": "as Victoria"
+        }
+      ]
+    },
+    "st_202996000": {
+      "genre": "Classical",
+      "hosts": [
+        {
+          "name": "Yuja Wang",
+          "role": "as Yuja"
+        }
+      ]
+    },
+    "st_218379000": {
+      "genre": "Talk",
+      "hosts": [
+        {
+          "name": "Anitta",
+          "role": "as Dr. Nita on Ask Dr. Nita"
+        },
+        {
+          "name": "John Leguizamo",
+          "role": "as Enrique \"El Enigma\" Romero on El Otro Lado"
+        },
+        {
+          "name": "Janelle James",
+          "role": "as Tish on She Got Assets"
+        }
+      ]
+    },
+    "st_235918000": {
+      "genre": "Modern Hip-hop",
+      "hosts": [
+        {
+          "name": "JT",
+          "role": "as DJ JT"
+        },
+        {
+          "name": "DJ Stevie J",
+          "role": "as DJ Stevie"
+        },
+        {
+          "name": "Charlamagne tha God",
+          "role": "hosts Early AF"
+        },
+        {
+          "name": "Ivy Rivera",
+          "role": "hosts Early AF"
+        }
+      ]
+    },
+    "st_24b045000": {
+      "genre": "80s Pop",
+      "hosts": [
+        {
+          "name": "Weird Al Yankovic",
+          "role": "as DJ Al"
+        },
+        {
+          "name": "Brigitte Nielsen",
+          "role": "as Madame Brigitte"
+        }
+      ]
+    },
+    "st_222587000": {
+      "genre": "Classic Rock",
+      "hosts": [
+        {
+          "name": "Lindsey Buckingham",
+          "role": "as The Buck"
+        },
+        {
+          "name": "Michael McDonald",
+          "role": "as Skipper McD"
+        }
+      ]
+    },
+    "st_25fd5b000": {
+      "genre": "Talk",
+      "hosts": [
+        {
+          "name": "Jason Sudeikis",
+          "role": "as Richard Bastion on The Richard Bastion Show"
+        },
+        {
+          "name": "Stavros Halkias",
+          "role": "as Dominic \"The Brick\" Brizzolato on Hit the Bricks"
+        }
+      ]
+    },
+    "st_18a5f8000": {
+      "genre": "Hidden station",
+      "hosts": [
+        {
+          "name": "Kodak Black",
+          "role": "host"
+        }
+      ],
+      "note": "Unlocked by scanning 4 posters"
+    },
+    "st_26c415000": {
+      "genre": "Worldbeat",
+      "hosts": [
+        {
+          "name": "Gilles Peterson",
+          "role": "as himself"
+        }
+      ]
+    },
+    "st_150349000": {
+      "genre": "Hidden station",
+      "hosts": [],
+      "note": "One continuous 84-minute house mix"
+    }
+  }
+}

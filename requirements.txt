@@ -1,0 +1,4 @@
+# Only for building RadioPlayer.exe (build.ps1) or running from source. Users of the exe need none of this.
+numpy>=1.26
+Pillow>=10.0
+pyinstaller>=6.10

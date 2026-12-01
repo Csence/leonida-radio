@@ -1,0 +1,68 @@
+:host {
+  display: block;
+  min-height: 100vh;
+  position: relative;
+  overflow: hidden;
+}
+
+// Dusk backdrop for the HUD to sit on.
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(60% 45% at 70% 78%, rgb(255 150 90 / 0.55), transparent 70%),
+    linear-gradient(180deg, #16243f 0%, #3a4f7a 38%, #b5677f 72%, #f0a66a 100%);
+
+  &::after {
+    // horizon haze
+    content: '';
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 28%;
+    background: linear-gradient(180deg, transparent, rgb(20 14 30 / 0.65));
+  }
+}
+
+.sun {
+  position: absolute;
+  left: 68%;
+  top: 62%;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffd9a0 0%, #ff9f6e 55%, transparent 72%);
+  filter: blur(2px);
+  opacity: 0.85;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  padding: 36px 16px 48px;
+}
+
+.error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: rgb(120 20 30 / 0.75);
+  color: #fff;
+}
+
+.status {
+  margin: 0;
+  font-size: 12px;
+  color: rgb(255 255 255 / 0.55);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

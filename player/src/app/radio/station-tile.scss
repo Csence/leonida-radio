@@ -1,0 +1,130 @@
+:host {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.art {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px;
+  text-align: center;
+  color: #fff;
+}
+
+.name {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: var(--font-display);
+  font-stretch: var(--font-display-stretch);
+  font-weight: 700;
+  line-height: 0.92;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+.w {
+  white-space: nowrap;
+}
+
+.tag {
+  position: relative;
+  font-family: var(--font-display);
+  font-stretch: var(--font-display-stretch);
+  font-weight: 600;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  padding: 1px 5px;
+  border-radius: 2px;
+}
+
+// Solid colour, heavy condensed caps.
+.block {
+  background: radial-gradient(120% 90% at 30% 20%, hsl(var(--h) 85% 58%), hsl(var(--h) 80% 38%));
+  .name {
+    text-shadow: 0 2px 0 hsl(var(--h) 70% 22%);
+  }
+  .tag {
+    background: #fff;
+    color: hsl(var(--h) 75% 35%);
+  }
+}
+
+// Dark field with a ringed badge.
+.badge {
+  background: hsl(var(--h) 25% 12%);
+  .ring {
+    position: absolute;
+    inset: 9px;
+    border-radius: 50%;
+    border: 3px solid hsl(var(--h2) 85% 60%);
+    box-shadow:
+      inset 0 0 0 4px hsl(var(--h) 25% 12%),
+      inset 0 0 0 7px hsl(var(--h) 80% 55%);
+  }
+  .name {
+    color: hsl(var(--h2) 90% 72%);
+  }
+  .tag {
+    color: hsl(var(--h) 80% 65%);
+  }
+}
+
+// Diagonal bands with a boxed label.
+.stripe {
+  background: repeating-linear-gradient(
+    -38deg,
+    hsl(var(--h) 80% 52%) 0 14px,
+    hsl(var(--h2) 75% 45%) 14px 28px
+  );
+  .name {
+    background: #0d0d10;
+    padding: 5px 6px 4px;
+    box-shadow: 3px 3px 0 hsl(var(--h2) 85% 60%);
+  }
+  .tag {
+    background: #0d0d10;
+    color: #fff;
+  }
+}
+
+// Light card, coloured type.
+.paper {
+  background: linear-gradient(160deg, #f6f1e6, #e3dccd);
+  color: hsl(var(--h) 70% 34%);
+  .name {
+    font-style: italic;
+    font-weight: 600;
+  }
+  .tag {
+    color: #f6f1e6;
+    background: hsl(var(--h2) 60% 40%);
+  }
+}
+
+// Colour over black, split by a rule.
+.split {
+  background: linear-gradient(180deg, hsl(var(--h) 80% 50%) 0 52%, #101014 52%);
+  .name {
+    text-shadow: 0 0 10px rgb(0 0 0 / 0.35);
+  }
+  .tag {
+    color: hsl(var(--h) 85% 62%);
+  }
+}

@@ -1,0 +1,415 @@
+:host {
+  --tile: 96px;
+  --gap: 6px;
+  --visible: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  user-select: none;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 22px 10px 18px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgb(168 186 210 / 0.62), rgb(98 116 145 / 0.52));
+  border: 1px solid rgb(255 255 255 / 0.18);
+  box-shadow:
+    0 18px 40px rgb(0 0 0 / 0.35),
+    inset 0 1px 0 rgb(255 255 255 / 0.25);
+  backdrop-filter: blur(14px) saturate(1.2);
+  font-family: var(--font-display);
+  font-stretch: var(--font-display-stretch);
+  color: #fff;
+}
+
+// ---- Radio / On demand switch ------------------------------------------------------------------
+.band {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  margin-bottom: 4px;
+
+  // the rail joining the two knobs
+  &::after {
+    content: '';
+    position: absolute;
+    right: 10px;
+    top: 14px;
+    bottom: 14px;
+    width: 2px;
+    margin-right: -1px;
+    background: rgb(255 255 255 / 0.85);
+  }
+}
+
+.band-opt {
+  all: unset;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.band-lbl {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.55);
+  opacity: 0.8;
+  transition: opacity 0.15s;
+}
+
+.knob {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+
+  &::before {
+    content: '';
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+    transition:
+      width 0.18s ease,
+      height 0.18s ease,
+      background-color 0.18s ease;
+  }
+}
+
+.band-opt.active {
+  .band-lbl {
+    opacity: 1;
+  }
+  .knob::before {
+    width: 20px;
+    height: 20px;
+    background: #1b1d22;
+    box-shadow:
+      0 0 0 2px rgb(255 255 255 / 0.85),
+      0 2px 6px rgb(0 0 0 / 0.45);
+  }
+}
+
+.band-opt:hover .band-lbl {
+  opacity: 1;
+}
+
+// ---- Station strip -----------------------------------------------------------------------------
+.strip-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.strip {
+  display: flex;
+  gap: var(--gap);
+  // exactly --visible tiles plus room for the cursor ring
+  width: calc(var(--tile) * var(--visible) + var(--gap) * (var(--visible) - 1) + 16px);
+  max-width: calc(100vw - 340px);
+  padding: 8px;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: none;
+  outline: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.tile {
+  all: unset;
+  position: relative;
+  flex: 0 0 var(--tile);
+  width: var(--tile);
+  min-width: 0;
+  height: var(--tile);
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 2px solid rgb(255 255 255 / 0.9);
+  cursor: pointer;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.3);
+  transition:
+    transform 0.16s cubic-bezier(0.2, 0.8, 0.3, 1),
+    box-shadow 0.16s ease,
+    filter 0.16s ease;
+  filter: saturate(0.85) brightness(0.92);
+
+  &:hover {
+    filter: none;
+  }
+
+  &.cursor {
+    filter: none;
+    transform: translateY(-2px) scale(1.04);
+    box-shadow:
+      0 0 0 3px #fff,
+      0 8px 18px rgb(0 0 0 / 0.45);
+  }
+
+  &.ghost {
+    cursor: default;
+    border-color: rgb(255 255 255 / 0.35);
+    background: rgb(255 255 255 / 0.08);
+    animation: pulse 1.2s ease-in-out infinite alternate;
+  }
+}
+
+.strip:focus-visible .tile.cursor {
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 6px rgb(255 214 102 / 0.9),
+    0 8px 18px rgb(0 0 0 / 0.45);
+}
+
+@keyframes pulse {
+  to {
+    background: rgb(255 255 255 / 0.16);
+  }
+}
+
+// On-air indicator: three bouncing bars in the corner.
+.eq {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+  padding: 2px 3px;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 0.6);
+
+  i {
+    width: 3px;
+    height: 100%;
+    background: #fff;
+    transform-origin: bottom;
+    animation: eq 0.9s ease-in-out infinite;
+
+    &:nth-child(2) {
+      animation-delay: -0.3s;
+    }
+    &:nth-child(3) {
+      animation-delay: -0.6s;
+    }
+  }
+
+  &.wait i {
+    animation: eq-wait 0.8s ease-in-out infinite;
+  }
+}
+
+@keyframes eq {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes eq-wait {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scaleY(0.3);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(0.3);
+  }
+}
+
+.scroll {
+  position: relative;
+  width: 50%;
+  height: 5px;
+}
+
+.thumb {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+  transition:
+    left 0.2s ease,
+    width 0.2s ease;
+}
+
+// ---- Mute --------------------------------------------------------------------------------------
+.mute {
+  all: unset;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px;
+  margin-bottom: 14px;
+  border-radius: 24px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+
+  &:hover,
+  &.cursor {
+    background: rgb(255 255 255 / 0.14);
+  }
+}
+
+.mute-dot {
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+  transition: background-color 0.18s ease;
+
+  .active & {
+    background: #1b1d22;
+    box-shadow:
+      0 0 0 2px rgb(255 255 255 / 0.4),
+      0 1px 4px rgb(0 0 0 / 0.4);
+  }
+}
+
+.mute-lbl {
+  font-size: 19px;
+  font-weight: 700;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.55);
+}
+
+// ---- Caption -----------------------------------------------------------------------------------
+.caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 30px;
+}
+
+.caption-meta {
+  max-width: 760px;
+  margin-top: 2px;
+  text-align: center;
+  font-size: 13px;
+  color: rgb(255 255 255 / 0.85);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+}
+
+.genre {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 8px;
+  border-radius: 9px;
+  background: rgb(255 255 255 / 0.9);
+  color: #14161d;
+  font-family: var(--font-display);
+  font-stretch: var(--font-display-stretch);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: none;
+  vertical-align: 1px;
+}
+
+.caption-hint {
+  font-size: 13px;
+  color: rgb(255 255 255 / 0.75);
+}
+
+.caption-name {
+  font-family: var(--font-display);
+  font-stretch: var(--font-display-stretch);
+  font-size: 24px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: #fff;
+  text-shadow: 0 2px 6px rgb(0 0 0 / 0.6);
+}
+
+// ---- Episodes of the show under the cursor -------------------------------------------------------
+.episodes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 760px;
+}
+
+.ep {
+  all: unset;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: rgb(14 16 24 / 0.55);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  color: #eef0f6;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+
+  &:hover {
+    background: rgb(14 16 24 / 0.75);
+    border-color: rgb(255 255 255 / 0.35);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+
+  &.on {
+    background: #fff;
+    color: #14161d;
+    border-color: #fff;
+  }
+}
+
+.ep-n {
+  font-family: var(--font-display);
+  font-stretch: var(--font-display-stretch);
+  font-weight: 700;
+  opacity: 0.6;
+}
+
+.ep-dur {
+  font-size: 12px;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .thumb,
+  .knob::before {
+    transition: none;
+  }
+  .eq i {
+    animation: none;
+    transform: scaleY(0.7);
+  }
+}

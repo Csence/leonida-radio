@@ -1,0 +1,25 @@
+# ---- Game content: never commit it. Every user extracts their own from their copy of the game. ----
+/library/
+# Partly written files from an interrupted extraction
+*.part
+
+# ---- Build output: the player build, the build tools, and the exe (published on GitHub Releases) ----
+/build/
+/dist/
+
+# ---- Research material that isn't part of the release ----
+# Transcription and lyric-matching tools, their outputs (game dialogue and lyrics), the private
+# working notes and the faster-whisper environment.
+/research/
+
+# ---- Python ----
+__pycache__/
+*.pyc
+/.venv/
+
+# ---- Local settings ----
+radio.config.json
+
+# ---- OS ----
+.DS_Store
+Thumbs.db

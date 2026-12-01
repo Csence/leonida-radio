@@ -1,0 +1,917 @@
+import { Injectable, computed, effect, signal } from '@angular/core';
+import {
+  Category,
+  Channel,
+  Clip,
+  Episode,
+  Item,
+  RadioData,
+  RadioRules,
+  Show,
+  Station,
+  StationInfo,
+  TrackTitle,
+  Window,
+} from './radio.models';
+
+/**
+ * The radio engine.
+ *
+ * Builds an endless GTA-style programme for each station from stations.json, following the game's
+ * scheduler with the rules in radio_rules.json: music, idents, DJ banter, ad breaks, news. Songs
+ * carry intro/outro "dj" windows from the game's own markers; DJ lines are dropped into them and the
+ * music is ducked under the voice. Talk stations rotate through their shows' episodes, and
+ * standalone podcasts play on demand. In Live mode every station runs on a shared clock, so tuning
+ * away and back lands you further into the show.
+ */
+
+// Served by the radio server (server/radio_server.py): the library first, then the shipped content.
+const ROOT = '/';
+
+// Songs are stored with ~1 s of leading silence and vary by ~6 dB; clips sit near -15 dB.
+const TARGET_DB = -15;
+const CACHE_SIZE = 10; // decoded songs are ~90 MB each
+const LIVE_EPOCH = Date.UTC(2026, 0, 1) / 1000;
+const LIVE_LOOP = 12 * 3600;
+
+const KIND: Record<string, string> = {
+  dj: 'DJ',
+  ad: 'Advert',
+  ident: 'Station ident',
+  to_news: 'DJ · to the news',
+  news: 'Weasel News',
+  weather: 'Weather',
+};
+/** Clip types that are speech, played on the voice bus. */
+const VOICE = new Set(['dj', 'to_news']);
+const CAT_ITEM = {
+  IDENT: 'ident',
+  DJ_BANTER: 'dj',
+  ADVERT: 'ad',
+  TO_NEWS: 'to_news',
+  NEWS: 'news',
+  WEATHER: 'weather',
+} as const;
+const DEFAULT_RULES: RadioRules = {
+  tuneInStart: [0.1, 0.8],
+  djIntroChance: 0.6,
+  djOutroChance: 0.4,
+  transitions: { MUSIC: [{ cat: 'MUSIC', weight: 1 }] },
+};
+
+function curveAt(pts: [number, number][] | undefined, x: number) {
+  if (!pts || !pts.length) return 1;
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1] = pts[i - 1],
+      [x2, y2] = pts[i];
+    if (x <= x2) return y1 + ((y2 - y1) * (x - x1)) / Math.max(1e-9, x2 - x1);
+  }
+  return pts[pts.length - 1][1];
+}
+const PROGRESS_KEY = 'radio.podcastProgress';
+
+/** Where each show was left off: { showId: { ep, t } }. */
+type Progress = Record<string, { ep: string; t: number }>;
+const loadProgress = (): Progress => {
+  try {
+    return JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? '{}') as Progress;
+  } catch {
+    return {};
+  }
+};
+
+function rng(seed: number) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+type Rng = ReturnType<typeof rng>;
+const pick = <T>(arr: T[], r: Rng): T => arr[Math.floor(r() * arr.length)];
+const fileName = (f: string) => f.split('/').pop() ?? f;
+
+// Every file an item needs (song + its DJ lines), so nothing is decoded after playback starts.
+// Show parts stream through an <audio> element, so they have nothing to decode.
+// Songs longer than this (one-track mix stations such as The Vault, 84 minutes) are streamed through
+// an <audio> element too: decoded whole they would need gigabytes of memory.
+const LONG_SONG = 20 * 60;
+const isLongSong = (it: Item) => it.type === 'song' && it.song.dur > LONG_SONG;
+const filesOf = (it: Item): string[] =>
+  isLongSong(it)
+    ? []
+    : it.type === 'song'
+      ? [it.song.file, it.intro?.file, it.outro?.file].filter((f): f is string => !!f)
+      : it.type === 'part'
+        ? []
+        : [it.clip.file];
+const durOf = (it: Item) => (it.type === 'song' ? it.song.dur : it.type === 'part' ? it.end - it.start : it.clip.dur);
+
+// A DJ line that fits inside a marker window: prefer lines that fill most of it.
+function fitLine(pool: Clip[] | undefined, win: number, r: Rng): Clip | null {
+  if (!pool || !pool.length || win < 2) return null;
+  const fits = pool.filter((c) => c.dur <= win + 0.3 && c.dur >= Math.min(2.5, win * 0.35));
+  if (!fits.length) return null;
+  fits.sort((a, b) => b.dur - a.dur);
+  return pick(fits.slice(0, Math.max(4, Math.ceil(fits.length / 2))), r);
+}
+
+interface BufInfo {
+  gain: number;
+  lead: number;
+}
+
+@Injectable({ providedIn: 'root' })
+export class RadioService {
+  // ---- public state -------------------------------------------------------------------------
+  readonly stations = signal<Station[]>([]);
+  readonly status = signal('Loading stations…');
+  readonly error = signal<string | null>(null);
+
+  /**
+   * Selector tiles per band. Radio: music and live talk stations. On Demand: podcasts, then talk
+   * archives that aren't podcasts (long-form mixes). Talk stations whose every segment is part of a
+   * podcast episode, and that have no idents of their own, are left out.
+   */
+  readonly channels = signal<Record<'radio' | 'demand', Channel[]>>({ radio: [], demand: [] });
+
+  /** The station on air, or null when the radio is off (muted) or a podcast is playing. */
+  readonly current = signal<Station | null>(null);
+  /** The podcast playing, if any. Only one of current and show is ever set. */
+  readonly show = signal<Show | null>(null);
+  readonly episode = signal<Episode | null>(null);
+  /** Channel id of what's on air: station slug, "podcast:<id>", or null. */
+  readonly onAir = computed(() => this.current()?.slug ?? (this.show() ? 'podcast:' + this.show()!.id : null));
+  readonly onAirName = computed(() => this.current()?.name ?? this.show()?.name ?? null);
+  /** Podcast part boundaries as fractions of the episode, for the progress bar. */
+  readonly chapters = computed(() => {
+    const ep = this.episode();
+    return ep ? ep.chapters.slice(1).map((c) => c.start / ep.dur) : [];
+  });
+  readonly tuning = signal(false);
+  readonly kind = signal('Off air');
+  readonly title = signal('');
+  readonly detail = signal('');
+  readonly duration = signal(0);
+  readonly elapsed = signal(0);
+  readonly windows = signal<Window[]>([]);
+  readonly progress = computed(() => {
+    const d = this.duration();
+    return d ? Math.max(0, Math.min(1, this.elapsed() / d)) : 0;
+  });
+
+  readonly volume = signal(0.8);
+  readonly live = signal(true);
+
+  /** Credited song list per station slug (data/credits_radio.json via station_credits.json). */
+  readonly credits = signal<Record<string, { songs: { title: string; artist: string }[]; hosts: string[] }>>({});
+
+  // ---- audio graph and run state -----------------------------------------------------------
+  private ctx?: AudioContext;
+  private master!: GainNode;
+  private musicGain!: GainNode;
+  private voiceGain!: GainNode;
+  private data?: RadioData;
+  private trackTitles: Record<string, TrackTitle> = {};
+  private rules: RadioRules = DEFAULT_RULES;
+  private token = 0;
+  private skipFlag = false;
+  private active: { src: AudioBufferSourceNode; g: GainNode }[] = [];
+  private readonly cache = new Map<string, Promise<AudioBuffer>>();
+  private readonly info = new WeakMap<AudioBuffer, BufInfo>();
+  private nowStart = 0;
+  private audio?: HTMLAudioElement;
+  /** Plays show parts on talk stations (episodes are too long to decode whole). */
+  private talkAudio?: HTMLAudioElement;
+  private talkPart: Extract<Item, { type: 'part' }> | null = null;
+  private progressSaved = 0;
+
+  constructor() {
+    effect(() => {
+      const v = this.volume();
+      if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);
+    });
+    setInterval(() => {
+      const ep = this.episode();
+      if (ep && this.audio) {
+        const t = this.audio.currentTime;
+        this.elapsed.set(t);
+        const k = ep.chapters.filter((c) => c.start <= t + 0.01).length;
+        this.detail.set(`${this.show()?.host} · part ${Math.max(1, k)} of ${ep.chapters.length}`);
+        if (Date.now() - this.progressSaved > 5000) this.saveProgress();
+      } else if (this.talkPart && this.talkAudio) {
+        this.elapsed.set(this.talkAudio.currentTime - this.talkPart.start);
+      } else if (this.ctx && this.duration()) this.elapsed.set(this.ctx.currentTime - this.nowStart);
+    }, 250);
+    addEventListener('pagehide', () => this.saveProgress());
+  }
+
+  // ---- loading ------------------------------------------------------------------------------
+  private started = false;
+
+  /** Load the stations. Called once the extracted files are known to be there (LibraryService). */
+  start() {
+    if (this.started) return;
+    this.started = true;
+    this.load();
+  }
+
+  private async load() {
+    const json = <T>(path: string, fallback: T): Promise<T> =>
+      fetch(ROOT + path)
+        .then((r) => (r.ok ? (r.json() as Promise<T>) : fallback))
+        .catch(() => fallback);
+    try {
+      const res = await fetch(ROOT + 'stations.json');
+      if (!res.ok) throw new Error(`stations.json ${res.status}`);
+      const data = (await res.json()) as RadioData;
+      const [names, link, credits, titles, logos, podcasts, info, rules] = await Promise.all([
+        json<Record<string, string>>('station_names.json', {}),
+        json<Record<string, string>>('station_credits.json', {}),
+        json<{ station: string; songs: { title: string; artist: string }[]; hosts: string[] }[]>(
+          'data/credits_radio.json',
+          [],
+        ),
+        json<Record<string, TrackTitle>>('track_titles.json', {}),
+        json<Record<string, string>>('logos/logos.json', {}),
+        json<{ shows?: Show[] }>('podcasts.json', {}),
+        json<{ stations?: Record<string, StationInfo> }>('station_info.json', {}),
+        json<RadioRules | null>('radio_rules.json', null),
+      ]);
+      this.rules = rules?.transitions ? rules : DEFAULT_RULES;
+      data.shared ??= {};
+      data.stations.forEach((st, i) => {
+        st.index = i;
+        st.defaultName = st.name;
+        st.name = (names[st.slug] ?? '').trim() || st.name;
+        if (logos[st.slug]) st.logo = ROOT + logos[st.slug];
+        st.info = info.stations?.[st.slug];
+      });
+      const byName = Object.fromEntries(credits.map((c) => [c.station, c]));
+      const cr: Record<string, { songs: { title: string; artist: string }[]; hosts: string[] }> = {};
+      for (const [slug, cname] of Object.entries(link)) if (byName[cname]) cr[slug] = byName[cname];
+      this.credits.set(cr);
+      this.trackTitles = titles;
+      this.data = data;
+      this.stations.set(data.stations);
+      this.buildChannels(data.stations, podcasts.shows ?? [], logos);
+      const { radio, demand } = this.channels();
+      const podcastCount = demand.filter((c) => c.show).length;
+      this.status.set(
+        `${radio.length} stations · ${podcastCount} podcasts · ${(data.shared.ad ?? []).length} ads · ` +
+          `${(data.shared.news ?? []).length} news bulletins`,
+      );
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      this.error.set(`Could not load stations.json (${msg}). Is RadioPlayer.exe still running, and has the audio been extracted?`);
+      this.status.set('');
+    }
+  }
+
+  private buildChannels(stations: Station[], allShows: Show[], logos: Record<string, string>) {
+    const shows = allShows
+      .map((sh) => ({ ...sh, episodes: sh.episodes.filter((e) => e.file) }))
+      .filter((sh) => sh.episodes.length);
+    shows.forEach((sh) => {
+      const logo = logos['podcast:' + sh.id];
+      if (logo) sh.logo = ROOT + logo;
+    });
+    // Shows with a slug air on that station and play there; the rest are standalone podcasts.
+    stations.forEach((st) => (st.shows = shows.filter((sh) => sh.slug === st.slug)));
+    const podcasts = shows.filter((sh) => !sh.slug);
+    const standalone = new Set(podcasts.flatMap((sh) => sh.episodes.flatMap((e) => e.segments)));
+    const hostsText = (i?: StationInfo) =>
+      (i?.hosts ?? []).map((h) => (h.role ? `${h.name} ${h.role}` : h.name)).join(' · ') + (i?.note ? ` (${i.note})` : '');
+    const stationChannel = (st: Station): Channel => ({
+      id: st.slug,
+      name: st.name,
+      logo: st.logo,
+      genre: st.info?.genre,
+      hosts: hostsText(st.info) || undefined,
+      station: st,
+    });
+    const live = (st: Station) => st.mode === 'music' || !!st.shows?.length || (st.clips['ident'] ?? []).length > 0;
+    // a talk folder made only of standalone podcasts (Talk 03) isn't a station
+    const onlyPodcasts = (st: Station) => st.songs.length > 0 && st.songs.every((s) => standalone.has(s.file));
+    this.channels.set({
+      radio: stations.filter(live).map(stationChannel),
+      demand: [
+        ...podcasts.map(
+          (sh): Channel => ({
+            id: 'podcast:' + sh.id,
+            name: sh.name,
+            logo: sh.logo,
+            genre: 'Podcast',
+            hosts: sh.host,
+            show: sh,
+          }),
+        ),
+        ...stations.filter((st) => !live(st) && !onlyPodcasts(st)).map(stationChannel),
+      ],
+    });
+  }
+
+  // ---- public controls ----------------------------------------------------------------------
+  /** Tune a selector tile: a station, or a podcast (resuming where it was left off). */
+  playChannel(ch: Channel) {
+    if (ch.station) this.tune(ch.station);
+    else if (ch.show) this.playShow(ch.show);
+  }
+
+  async tune(st: Station) {
+    if (this.current() === st) return;
+    this.stopPodcast();
+    this.ensureContext();
+    this.current.set(st);
+    this.setNow('Tuning', st.name, '', 0, 0);
+    await this.ctx!.resume();
+    if (this.current() !== st) return; // retuned or switched off meanwhile
+    this.run(st).catch((e) => {
+      console.error(e);
+      this.tuning.set(false);
+      if (this.current() === st) this.current.set(null); // allow a retry
+      this.detail.set('Error: ' + (e instanceof Error ? e.message : e));
+    });
+  }
+
+  /** Play an episode of a show. Without one, resume the episode the show was left on, at the same point. */
+  async playShow(show: Show, ep?: Episode) {
+    if (this.show() === show && (!ep || this.episode() === ep)) return;
+    let start = 0;
+    if (!ep) {
+      const saved = loadProgress()[show.id];
+      ep = show.episodes.find((e) => e.id === saved?.ep) ?? show.episodes[0];
+      if (saved?.ep === ep.id) start = saved.t;
+    }
+    this.saveProgress();
+    // stop the radio
+    this.token++;
+    if (this.ctx && this.active.length) this.stopAll();
+    this.stopTalkPart();
+    this.current.set(null);
+    this.ensureContext();
+    const audio = this.podcastAudio();
+    this.show.set(show);
+    this.episode.set(ep);
+    this.tuning.set(true);
+    const n = show.episodes.indexOf(ep) + 1;
+    this.setNow(`Episode ${n} of ${show.episodes.length}`, ep.title, show.host, ep.dur, 0);
+    audio.src = ROOT + ep.file;
+    audio.currentTime = start > ep.dur - 5 ? 0 : start;
+    await this.ctx!.resume();
+    if (this.episode() !== ep) return;
+    audio.play().catch((e) => {
+      if (this.episode() !== ep) return;
+      this.tuning.set(false);
+      this.detail.set('Error: ' + (e instanceof Error ? e.message : e));
+    });
+  }
+
+  /** Seek within the podcast episode (fraction 0-1). */
+  seek(frac: number) {
+    const ep = this.episode();
+    if (ep && this.audio) this.audio.currentTime = Math.max(0, Math.min(1, frac)) * ep.dur;
+  }
+
+  /** Radio off: stops the programme, not just the volume. */
+  off() {
+    this.stopPodcast();
+    this.stopTalkPart();
+    this.token++;
+    this.tuning.set(false);
+    if (this.ctx && this.active.length) this.stopAll();
+    this.current.set(null);
+    this.setNow('Off air', '', '', 0, 0);
+  }
+
+  /** Browsers only start audio after a click or key press; the mouse wheel doesn't count. */
+  canStartAudio() {
+    return this.ctx?.state === 'running' || (navigator.userActivation?.hasBeenActive ?? true);
+  }
+
+  /** Radio: next item. Podcast: next part of the episode, then the next episode. */
+  skip() {
+    if (this.current()) this.skipFlag = true;
+    const ep = this.episode();
+    if (!ep || !this.audio) return;
+    const next = ep.chapters.find((c) => c.start > this.audio!.currentTime + 1);
+    if (next) this.audio.currentTime = next.start;
+    else this.nextEpisode();
+  }
+
+  private nextEpisode() {
+    const show = this.show(),
+      ep = this.episode();
+    if (!show || !ep) return;
+    const next = show.episodes[show.episodes.indexOf(ep) + 1];
+    if (next) {
+      this.playShow(show, next);
+      return;
+    }
+    // finished the last episode: start from the top next time
+    this.audio?.pause();
+    this.show.set(null);
+    this.episode.set(null);
+    const p = loadProgress();
+    delete p[show.id];
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(p));
+    this.off();
+  }
+
+  private podcastAudio() {
+    if (this.audio) return this.audio;
+    const a = (this.audio = new Audio());
+    a.preload = 'auto';
+    // through the same master gain as the radio, so the volume slider works the same
+    this.ctx!.createMediaElementSource(a).connect(this.master);
+    a.addEventListener('playing', () => this.tuning.set(false));
+    a.addEventListener('waiting', () => this.tuning.set(true));
+    a.addEventListener('ended', () => this.nextEpisode());
+    return a;
+  }
+
+  private stopPodcast() {
+    if (!this.show()) return;
+    this.saveProgress();
+    this.audio?.pause();
+    this.show.set(null);
+    this.episode.set(null);
+  }
+
+  private saveProgress() {
+    const show = this.show(),
+      ep = this.episode();
+    this.progressSaved = Date.now();
+    if (!show || !ep || !this.audio) return;
+    const p = loadProgress();
+    p[show.id] = { ep: ep.id, t: Math.round(this.audio.currentTime) };
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(p));
+  }
+
+  // ---- audio --------------------------------------------------------------------------------
+  private ensureContext() {
+    if (this.ctx) return;
+    const ctx = (this.ctx = new AudioContext());
+    this.master = ctx.createGain();
+    this.master.connect(ctx.destination);
+    this.master.gain.value = this.volume();
+    this.musicGain = ctx.createGain();
+    this.musicGain.connect(this.master);
+    this.voiceGain = ctx.createGain();
+    this.voiceGain.connect(this.master);
+    this.voiceGain.gain.value = 1.15;
+  }
+
+  // Loudness + lead-in analysis, done once per decoded buffer.
+  private analyse(buf: AudioBuffer) {
+    const d = buf.getChannelData(0),
+      B = 19200; // 0.4 s blocks, gated like a loudness meter
+    let sum = 0,
+      n = 0;
+    for (let i = 0; i + B <= d.length; i += B) {
+      let s = 0;
+      for (let j = i; j < i + B; j += 4) s += d[j] * d[j];
+      const ms = s / (B / 4);
+      if (ms > 1e-5) {
+        sum += ms;
+        n++;
+      }
+    }
+    const db = n ? 10 * Math.log10(sum / n) : TARGET_DB;
+    let lead = 0;
+    while (lead < d.length && Math.abs(d[lead]) < 0.003) lead++;
+    const gain = Math.min(2.5, Math.max(0.4, Math.pow(10, (TARGET_DB - db) / 20)));
+    this.info.set(buf, { gain, lead: Math.max(0, lead / buf.sampleRate - 0.05) });
+    return buf;
+  }
+
+  private buffer(file: string): Promise<AudioBuffer> {
+    const url = ROOT + file;
+    const hit = this.cache.get(url);
+    if (hit) return hit;
+    const p = fetch(url)
+      .then((r) => {
+        if (!r.ok) throw new Error(`${file} ${r.status}`);
+        return r.arrayBuffer();
+      })
+      .then((b) => this.ctx!.decodeAudioData(b))
+      .then((b) => this.analyse(b))
+      .catch((e) => {
+        this.cache.delete(url);
+        throw e;
+      });
+    this.cache.set(url, p);
+    if (this.cache.size > CACHE_SIZE) this.cache.delete(this.cache.keys().next().value!);
+    return p;
+  }
+
+  private loadItem(it: Item) {
+    return Promise.all(filesOf(it).map((f) => this.buffer(f)));
+  }
+
+  // Each source gets its own gain node: loudness-normalised level, short fade-in to avoid clicks.
+  private play(buf: AudioBuffer, bus: GainNode, when: number, offset = 0) {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain(),
+      level = (this.info.get(buf) ?? { gain: 1 }).gain;
+    src.connect(g);
+    g.connect(bus);
+    const at = Math.max(when, ctx.currentTime);
+    g.gain.setValueAtTime(offset > 0.05 ? 0 : level, at);
+    if (offset > 0.05) g.gain.linearRampToValueAtTime(level, at + 0.4);
+    src.start(at, offset);
+    this.active.push({ src, g });
+    return src;
+  }
+
+  private stopAll(fade = 0.12) {
+    const now = this.ctx!.currentTime;
+    for (const { src, g } of this.active) {
+      try {
+        g.gain.cancelScheduledValues(now);
+        g.gain.setValueAtTime(g.gain.value, now);
+        g.gain.linearRampToValueAtTime(0, now + fade);
+        src.stop(now + fade + 0.02);
+      } catch {
+        /* already stopped */
+      }
+    }
+    this.active = [];
+    const mg = this.musicGain.gain;
+    mg.cancelScheduledValues(now);
+    mg.setValueAtTime(mg.value, now);
+    mg.linearRampToValueAtTime(1, now + fade);
+  }
+
+  // Resolves true at time t, false if the run was cancelled, 'skip' if the user skipped.
+  private waitUntil(t: number, tok: number) {
+    return new Promise<boolean | 'skip'>((res) => {
+      const f = () => {
+        if (tok !== this.token) return res(false);
+        if (this.skipFlag) {
+          this.skipFlag = false;
+          return res('skip');
+        }
+        if (this.ctx!.currentTime >= t) return res(true);
+        setTimeout(f, 50);
+      };
+      f();
+    });
+  }
+
+  private duck(t0: number, t1: number, depth = 0.32) {
+    const g = this.musicGain.gain,
+      a = Math.max(this.ctx!.currentTime, t0 - 0.6);
+    g.setValueAtTime(1, a);
+    g.linearRampToValueAtTime(depth, Math.max(a + 0.05, t0));
+    g.setValueAtTime(depth, t1);
+    g.linearRampToValueAtTime(1, t1 + 1.2);
+  }
+
+  // ---- programme ----------------------------------------------------------------------------
+  // ---- Programming engine, rebuilt from the game's own scheduler (game_scarlett_master.exe) ----
+  // After each item the game picks the next CATEGORY from the row for the previous category in a
+  // per-station transition table: a weighted random pick whose weights are multiplied by conditions
+  // (time since a category last played, items since then, previous item, ads so far in the current
+  // break) run through curves. An empty category falls back to MUSIC; WEATHER falls back to ADVERT.
+  // Inside a category it continues through the list from the last item played. The real tables are
+  // in encrypted metadata, so radio_rules.json holds a reconstruction.
+  //
+  // Endless and deterministic for a station (seeded), so Live mode can resume mid-show.
+  private *programme(st: Station, seed: number): Generator<Item, never> {
+    if (st.mode === 'talk') return yield* this.talkProgramme(st, seed);
+    const R = this.rules,
+      r = rng(seed),
+      C = st.clips;
+    // stations whose DJs hand over to the news carry it
+    const hasNews = (C['dj_to_news'] ?? []).length > 0;
+    const pools: Record<Category, (Clip | Station['songs'][number])[]> = {
+      MUSIC: st.songs,
+      IDENT: C['ident'] ?? [],
+      DJ_BANTER: (C['dj_solo'] ?? []).length ? C['dj_solo']! : (C['dj_general'] ?? []).filter((c) => c.dur > 6),
+      ADVERT: (R.noAdverts ?? []).includes(st.slug) ? [] : (this.data!.shared.ad ?? []).concat(C['station_ad'] ?? []),
+      TO_NEWS: C['dj_to_news'] ?? [],
+      NEWS: hasNews ? (this.data!.shared.news ?? []) : [],
+      WEATHER: C['weather'] ?? [],
+    };
+    // each list plays round-robin from a station-seeded shuffle, like the game continuing from the last item
+    const order = {} as Record<Category, (Clip | Station['songs'][number])[]>,
+      pos = {} as Record<Category, number>;
+    for (const k of Object.keys(pools) as Category[]) {
+      const a = pools[k].slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(r() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      order[k] = a;
+      pos[k] = 0;
+    }
+    const nextOf = (k: Category) => order[k][pos[k]++ % order[k].length];
+    const avail = (k: Category) => (pools[k] ?? []).length > 0;
+    const resolve = (k: Category): Category =>
+      avail(k)
+        ? k
+        : k === 'WEATHER'
+          ? avail('ADVERT')
+            ? 'ADVERT'
+            : 'MUSIC'
+          : k === 'TO_NEWS'
+            ? avail('NEWS')
+              ? 'NEWS'
+              : 'MUSIC'
+            : 'MUSIC';
+    // category -> when it last played: programme clock (s) and item count
+    const last: Partial<Record<Category, { t: number; n: number }>> = {};
+    // the station has been on air for a while: seed the history with a random phase per station
+    for (const [k, mins, items] of [
+      ['ADVERT', 14, 4],
+      ['NEWS', 32, 8],
+      ['DJ_BANTER', 12, 3],
+      ['IDENT', 6, 2],
+      ['WEATHER', 40, 10],
+    ] as [Category, number, number][])
+      last[k] = { t: -r() * mins * 60, n: -Math.floor(r() * items) };
+    let clock = 0,
+      count = 0,
+      prev: Category = 'MUSIC',
+      inBreak = 0;
+    while (true) {
+      const row = R.transitions[prev] ?? R.transitions.MUSIC ?? [];
+      const opts: [Category, number][] = [];
+      for (const o of row) {
+        if (!(avail(o.cat) || o.cat === 'WEATHER' || (o.cat === 'TO_NEWS' && avail('NEWS')))) continue;
+        let w = o.weight ?? 1;
+        for (const c of o.conditions ?? []) {
+          const L = c.cat ? last[c.cat] : undefined;
+          if (c.type === 'prevIs') w *= prev === c.cat ? (c.yes ?? 1) : (c.no ?? 1);
+          else
+            w *= curveAt(
+              c.curve,
+              c.type === 'timeSince'
+                ? L
+                  ? (clock - L.t) / 60
+                  : 999
+                : c.type === 'countSince'
+                  ? L
+                    ? count - L.n
+                    : 999
+                  : c.type === 'inBreak'
+                    ? inBreak
+                    : 0,
+            );
+          if (w <= 0) break;
+        }
+        if (w > 0) opts.push([o.cat, w]);
+      }
+      let cat: Category = 'MUSIC';
+      if (opts.length) {
+        let x = r() * opts.reduce((s, o) => s + o[1], 0);
+        for (const [k, w] of opts)
+          if ((x -= w) <= 0) {
+            cat = k;
+            break;
+          }
+      }
+      cat = resolve(cat);
+      let item: Item;
+      if (cat === 'MUSIC') {
+        const s = nextOf('MUSIC') as Station['songs'][number];
+        const iw = s.intro[1] - s.intro[0],
+          ow = s.outro[1] - s.outro[0];
+        let intro: Clip | null = null,
+          outro: Clip | null = null;
+        if (r() < (R.djIntroChance ?? 0.6))
+          intro = fitLine(C['dj_intro'], iw, r) || (r() < 0.5 ? fitLine(C['dj_general'], iw, r) : null);
+        if (r() < (R.djOutroChance ?? 0.4))
+          outro = fitLine(C['dj_outro'], ow, r) || (r() < 0.4 ? fitLine(C['dj_general'], ow, r) : null);
+        item = { type: 'song', song: s, intro, outro };
+      } else item = { type: CAT_ITEM[cat], clip: nextOf(cat) as Clip };
+      yield item;
+      clock += durOf(item);
+      count++;
+      last[cat] = { t: clock, n: count };
+      inBreak = cat === 'ADVERT' ? inBreak + 1 : 0;
+      prev = cat;
+    }
+  }
+
+  // Talk stations. When the station's shows are known (podcasts.json), it rotates through their
+  // episodes: each part plays from the joined episode file, an ad break fills the "let's go to
+  // commercial" gap between parts, and an ident plays between episodes. Otherwise its segments play
+  // in order (by track ID, then storage order), with an ident between segments.
+  private *talkProgramme(st: Station, seed: number): Generator<Item, never> {
+    if (st.shows?.length) return yield* this.showProgramme(st, seed);
+    const r = rng(seed),
+      segs = st.songs.slice().sort((a, b) => a.trackid - b.trackid || parseInt(a.src) - parseInt(b.src));
+    const idents = st.clips['ident'] ?? [];
+    let i = Math.floor(r() * segs.length);
+    while (true) {
+      yield { type: 'song', song: segs[i % segs.length], intro: null, outro: null };
+      if (idents.length && r() < 0.5) yield { type: 'ident', clip: pick(idents, r) };
+      i++;
+    }
+  }
+
+  private *showProgramme(st: Station, seed: number): Generator<Item, never> {
+    const shows = st.shows!;
+    const r = rng(seed),
+      idents = st.clips['ident'] ?? [];
+    const ads = (this.data!.shared.ad ?? []).concat(st.clips['station_ad'] ?? []);
+    // round-robin across shows: episode 1 of each show, then episode 2 of each, ...
+    const order: [Show, Episode][] = [];
+    const most = Math.max(...shows.map((s) => s.episodes.length));
+    for (let i = 0; i < most; i++) shows.forEach((s) => s.episodes[i] && order.push([s, s.episodes[i]]));
+    for (let n = 0; ; n++) {
+      const [show, ep] = order[n % order.length],
+        ch = ep.chapters;
+      for (let k = 0; k < ch.length; k++) {
+        const start = ch[k].start,
+          end = k + 1 < ch.length ? ch[k + 1].start - 0.3 : ep.dur;
+        yield { type: 'part', show, ep, k, n: ch.length, start, end };
+        if (k + 1 < ch.length && ads.length) {
+          // commercial break between parts
+          const m = 1 + Math.floor(r() * 2);
+          for (let i = 0; i < m; i++) yield { type: 'ad', clip: pick(ads, r) };
+        }
+      }
+      if (idents.length) yield { type: 'ident', clip: pick(idents, r) };
+    }
+  }
+
+  /** The <audio> for show parts feeds the music bus, so volume and fades work as for songs. */
+  private partAudio() {
+    if (this.talkAudio) return this.talkAudio;
+    const a = (this.talkAudio = new Audio());
+    a.preload = 'auto';
+    this.ctx!.createMediaElementSource(a).connect(this.musicGain);
+    return a;
+  }
+
+  private stopTalkPart() {
+    this.talkAudio?.pause();
+    this.talkPart = null;
+  }
+
+  /** Plays one show part. Resolves false if the run was cancelled, true when the part ends or is skipped. */
+  private async playPart(
+    st: Station,
+    it: Extract<Item, { type: 'part' }>,
+    offset: number,
+    tok: number,
+    label?: [kind: string, title: string, what: string],
+  ) {
+    const a = this.partAudio();
+    if (a.dataset['f'] !== it.ep.file) {
+      a.src = ROOT + it.ep.file;
+      a.dataset['f'] = it.ep.file;
+      await new Promise<void>((res, rej) => {
+        a.onloadedmetadata = () => res();
+        a.onerror = () => rej(new Error('cannot load ' + it.ep.file));
+      });
+      if (tok !== this.token) return false;
+    }
+    a.currentTime = it.start + offset;
+    await a.play();
+    if (tok !== this.token) {
+      a.pause();
+      return false;
+    }
+    this.talkPart = it;
+    this.tuning.set(false);
+    const [kind, title, what] = label ?? [it.show.name, it.ep.title, `${it.show.host} · part ${it.k + 1} of ${it.n}`];
+    this.setNow(kind, title, what, it.end - it.start, 0);
+    this.elapsed.set(offset);
+    return new Promise<boolean>((res) => {
+      const f = () => {
+        if (tok !== this.token) {
+          if (this.talkPart === it) this.stopTalkPart();
+          return res(false);
+        }
+        if (this.skipFlag) {
+          this.skipFlag = false;
+          this.stopTalkPart();
+          return res(true);
+        }
+        if (a.ended || a.currentTime >= it.end) {
+          this.stopTalkPart();
+          return res(true);
+        }
+        setTimeout(f, 100);
+      };
+      f();
+    });
+  }
+
+  private async run(st: Station) {
+    const tok = ++this.token;
+    const ctx = this.ctx!;
+    if (this.active.length) this.stopAll();
+    this.stopTalkPart();
+    this.tuning.set(true);
+    const gen = this.programme(st, 0x5eed + st.index * 7919);
+    let item = gen.next().value,
+      offset = 0;
+    if (this.live()) {
+      // the station has been on air since a fixed epoch
+      let t = (Date.now() / 1000 - LIVE_EPOCH) % LIVE_LOOP;
+      while (t > durOf(item)) {
+        t -= durOf(item);
+        item = gen.next().value;
+      }
+      offset = t;
+    } else if (item.type === 'song') {
+      // the game starts the first track at a random 10-80 % on tune-in
+      const [a, b] = this.rules.tuneInStart ?? [0.1, 0.8];
+      offset = item.song.dur * (a + Math.random() * (b - a));
+    }
+    let t = ctx.currentTime + 0.2;
+    while (tok === this.token) {
+      if (item.type === 'part' || isLongSong(item)) {
+        if (this.active.length) await this.waitUntil(t, tok); // let the previous clip finish
+        if (tok !== this.token) return;
+        let ok: boolean;
+        if (item.type === 'song') {
+          // a one-track mix: stream it like a show part
+          const s = item.song;
+          const known = this.trackTitles[s.trackid];
+          const asPart = {
+            type: 'part', k: 0, n: 1, start: 0, end: s.dur,
+            show: { id: st.slug, name: st.name, host: '', station: st.name, episodes: [] },
+            ep: { file: s.file, title: st.name },
+          } as unknown as Extract<Item, { type: 'part' }>;
+          const title = known ? `${known.title} — ${known.artist}` : st.name;
+          ok = await this.playPart(st, asPart, offset, tok, ['Now playing', title, `one continuous ${Math.round(s.dur / 60)}-minute mix`]);
+        } else if (item.type === 'part') ok = await this.playPart(st, item, offset, tok);
+        else ok = true;
+        if (!ok) return;
+        t = ctx.currentTime + 0.15;
+        offset = 0;
+        item = gen.next().value;
+        this.loadItem(item).catch(() => {});
+        continue;
+      }
+      const [buf, ...lines] = await this.loadItem(item);
+      if (tok !== this.token) return;
+      this.tuning.set(false);
+      t = Math.max(t, ctx.currentTime + 0.08); // never schedule in the past
+      const lead = offset > 0 ? 0 : this.info.get(buf)!.lead; // skip the stored lead-in silence
+      const startOff = offset + lead;
+      const start = t - startOff; // ctx time of the file's 0:00 (markers are file-relative)
+      const d = buf.duration;
+      if (item.type === 'song') {
+        const s = item.song;
+        this.play(buf, this.musicGain, t, startOff);
+        const talk: string[] = [];
+        let li = 0;
+        for (const [w, line, lab] of [
+          [s.intro, item.intro, 'intro'],
+          [s.outro, item.outro, 'outro'],
+        ] as const) {
+          if (!line) continue;
+          const vb = lines[li++];
+          const at = start + w[0];
+          if (at < ctx.currentTime + 0.3) continue; // window already passed (joined mid-song)
+          this.play(vb, this.voiceGain, at);
+          this.duck(at, at + vb.duration);
+          talk.push(lab);
+        }
+        const known = this.trackTitles[s.trackid];
+        const title = known
+          ? `${known.title} — ${known.artist}`
+          : (st.mode === 'talk' ? 'Segment ' : 'Track ') + s.trackid;
+        this.setNow('Now playing', title, talk.length ? 'DJ over the ' + talk.join(' and ') : '', d, start, [
+          s.intro,
+          s.outro,
+        ]);
+      } else {
+        const c = item.clip;
+        this.play(buf, VOICE.has(item.type) ? this.voiceGain : this.musicGain, t, startOff);
+        const kind = KIND[item.type] ?? item.type;
+        this.setNow(kind, item.type === 'news' ? 'Weasel News bulletin' : kind, fileName(c.file), d, start);
+      }
+      t = start + d + (item.type === 'song' ? 0.05 : 0.2);
+      offset = 0;
+      item = gen.next().value;
+      this.loadItem(item).catch(() => {}); // prefetch the whole next item now
+      const w = await this.waitUntil(t - 1.5, tok);
+      if (w === false) return;
+      if (w === 'skip') {
+        this.stopAll();
+        t = ctx.currentTime + 0.2;
+      }
+    }
+  }
+
+  private setNow(kind: string, title: string, detail: string, dur: number, start: number, windows: Window[] = []) {
+    this.kind.set(kind);
+    this.title.set(title);
+    this.detail.set(detail);
+    this.duration.set(dur);
+    this.nowStart = start;
+    this.elapsed.set(this.ctx && dur ? this.ctx.currentTime - start : 0);
+    this.windows.set(dur ? windows : []);
+  }
+}

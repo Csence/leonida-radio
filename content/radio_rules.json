@@ -1,0 +1,323 @@
+{
+  "_note": [
+    "Radio programming rules, in the same shape the game uses (reverse-engineered from game_scarlett_master.exe with REA/Ghidra; see docs/TECHNICAL.md 'How the game schedules radio').",
+    "After each item the station looks up the row for the PREVIOUS category and makes a weighted random pick among its options.",
+    "Each option's weight is multiplied by its conditions; an option whose weight reaches 0 is skipped. A category with no clips falls back to MUSIC (WEATHER falls back to ADVERT), as in the game.",
+    "Condition types: timeSince (minutes since the category last played -> curve), countSince (items since it last played -> curve), prevIs (previous item was this category -> yes/no factor), inBreak (ads already played in the current break -> curve).",
+    "Curves are [[x, y], ...] points, linear between them and flat beyond the ends. A category never played counts as timeSince 999 / countSince 999.",
+    "The real per-station tables and curves live in the game's encrypted audio metadata, so these values are a reconstruction, tuned to sound like GTA radio."
+  ],
+  "tuneInStart": [
+    0.1,
+    0.8
+  ],
+  "djIntroChance": 0.6,
+  "djOutroChance": 0.4,
+  "noAdverts": [
+    "st_150349000"
+  ],
+  "transitions": {
+    "MUSIC": [
+      {
+        "cat": "MUSIC",
+        "weight": 1.0,
+        "conditions": [
+          {
+            "type": "countSince",
+            "cat": "IDENT",
+            "curve": [
+              [
+                0,
+                1.4
+              ],
+              [
+                2,
+                1.0
+              ],
+              [
+                4,
+                0.6
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "cat": "IDENT",
+        "weight": 0.45,
+        "conditions": [
+          {
+            "type": "countSince",
+            "cat": "IDENT",
+            "curve": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                0.3
+              ],
+              [
+                2,
+                1.0
+              ],
+              [
+                4,
+                2.0
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "cat": "DJ_BANTER",
+        "weight": 0.25,
+        "conditions": [
+          {
+            "type": "timeSince",
+            "cat": "DJ_BANTER",
+            "curve": [
+              [
+                0,
+                0
+              ],
+              [
+                6,
+                0.2
+              ],
+              [
+                12,
+                1.0
+              ],
+              [
+                25,
+                1.6
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "cat": "ADVERT",
+        "weight": 0.6,
+        "conditions": [
+          {
+            "type": "timeSince",
+            "cat": "ADVERT",
+            "curve": [
+              [
+                0,
+                0
+              ],
+              [
+                9,
+                0
+              ],
+              [
+                12,
+                0.8
+              ],
+              [
+                16,
+                3.0
+              ],
+              [
+                22,
+                8.0
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "cat": "TO_NEWS",
+        "weight": 0.5,
+        "conditions": [
+          {
+            "type": "timeSince",
+            "cat": "NEWS",
+            "curve": [
+              [
+                0,
+                0
+              ],
+              [
+                20,
+                0
+              ],
+              [
+                26,
+                1.0
+              ],
+              [
+                35,
+                6.0
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "cat": "WEATHER",
+        "weight": 0.1,
+        "conditions": [
+          {
+            "type": "timeSince",
+            "cat": "WEATHER",
+            "curve": [
+              [
+                0,
+                0
+              ],
+              [
+                30,
+                0
+              ],
+              [
+                45,
+                1.0
+              ]
+            ]
+          },
+          {
+            "type": "timeSince",
+            "cat": "ADVERT",
+            "curve": [
+              [
+                0,
+                0
+              ],
+              [
+                7,
+                0
+              ],
+              [
+                9,
+                1.0
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "IDENT": [
+      {
+        "cat": "MUSIC",
+        "weight": 1.0
+      },
+      {
+        "cat": "DJ_BANTER",
+        "weight": 0.15,
+        "conditions": [
+          {
+            "type": "timeSince",
+            "cat": "DJ_BANTER",
+            "curve": [
+              [
+                0,
+                0
+              ],
+              [
+                8,
+                0.3
+              ],
+              [
+                15,
+                1.0
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "DJ_BANTER": [
+      {
+        "cat": "MUSIC",
+        "weight": 1.0
+      },
+      {
+        "cat": "IDENT",
+        "weight": 0.35
+      }
+    ],
+    "ADVERT": [
+      {
+        "cat": "ADVERT",
+        "weight": 1.0,
+        "conditions": [
+          {
+            "type": "inBreak",
+            "curve": [
+              [
+                1,
+                1.0
+              ],
+              [
+                2,
+                0.6
+              ],
+              [
+                3,
+                0.15
+              ],
+              [
+                4,
+                0
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "cat": "IDENT",
+        "weight": 0.7,
+        "conditions": [
+          {
+            "type": "inBreak",
+            "curve": [
+              [
+                1,
+                0.2
+              ],
+              [
+                2,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "cat": "MUSIC",
+        "weight": 0.3
+      }
+    ],
+    "TO_NEWS": [
+      {
+        "cat": "NEWS",
+        "weight": 1.0
+      }
+    ],
+    "NEWS": [
+      {
+        "cat": "IDENT",
+        "weight": 1.0
+      },
+      {
+        "cat": "MUSIC",
+        "weight": 0.4
+      }
+    ],
+    "WEATHER": [
+      {
+        "cat": "MUSIC",
+        "weight": 1.0
+      },
+      {
+        "cat": "IDENT",
+        "weight": 0.5
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+<div class="sky" aria-hidden="true"><span class="sun"></span></div>
+
+<main>
+  <h1 class="sr-only">Local radio</h1>
+  @if (library.phase() === 'ready') {
+    <app-radio-selector />
+
+    @if (radio.error(); as err) {
+      <p class="error" role="alert">{{ err }}</p>
+    }
+
+    <app-now-playing />
+    <p class="status">{{ radio.status() }}</p>
+  } @else {
+    <app-setup-screen />
+  }
+</main>

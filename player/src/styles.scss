@@ -1,0 +1,21 @@
+:root {
+  // Condensed display face: Bahnschrift ships with Windows 10/11; the rest are fallbacks.
+  --font-display: 'Bahnschrift', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+  // Bahnschrift is a variable font; this picks its condensed width.
+  --font-display-stretch: 75%;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: #16243f;
+}
+
+body {
+  margin: 0;
+  color: #eef0f6;
+  font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}

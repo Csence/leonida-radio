@@ -1,0 +1,46 @@
+{
+  "/api": {
+    "target": "http://localhost:8770",
+    "secure": false
+  },
+  "/stations": {
+    "target": "http://localhost:8770",
+    "secure": false
+  },
+  "/shared": {
+    "target": "http://localhost:8770",
+    "secure": false
+  },
+  "/data": {
+    "target": "http://localhost:8770",
+    "secure": false
+  },
+  "/station_names.json": {
+    "target": "http://localhost:8770",
+    "secure": false
+  },
+  "/station_credits.json": {
+    "target": "http://localhost:8770",
+    "secure": false
+  },
+  "/track_titles.json": {
+    "target": "http://localhost:8770",
+    "secure": false
+  },
+  "/logos": {
+    "target": "http://localhost:8770",
+    "secure": false
+  },
+  "/podcasts": {
+    "target": "http://localhost:8770",
+    "secure": false
+  },
+  "/station_info.json": {
+    "target": "http://localhost:8770",
+    "secure": false
+  },
+  "/radio_rules.json": {
+    "target": "http://localhost:8770",
+    "secure": false
+  }
+}

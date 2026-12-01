@@ -1,0 +1,115 @@
+<div class="bar" (wheel)="onWheel($event)">
+  <div class="band" role="radiogroup" aria-label="Band">
+    <button
+      type="button"
+      class="band-opt"
+      role="radio"
+      tabindex="-1"
+      [class.active]="band() === 'radio'"
+      [attr.aria-checked]="band() === 'radio'"
+      (click)="setBand('radio')"
+    >
+      <span class="band-lbl">Radio</span>
+      <span class="knob"></span>
+    </button>
+    <button
+      type="button"
+      class="band-opt"
+      role="radio"
+      tabindex="-1"
+      [class.active]="band() === 'demand'"
+      [attr.aria-checked]="band() === 'demand'"
+      (click)="setBand('demand')"
+    >
+      <span class="band-lbl">On demand</span>
+      <span class="knob"></span>
+    </button>
+  </div>
+
+  <div class="strip-wrap">
+    <div
+      #strip
+      class="strip"
+      role="listbox"
+      aria-label="Stations"
+      tabindex="0"
+      [attr.aria-activedescendant]="cursorChannel() ? tileId(cursorChannel()!) : null"
+      (scroll)="onScroll()"
+    >
+      @for (ch of list(); track ch.id; let i = $index) {
+        <button
+          type="button"
+          class="tile"
+          role="option"
+          tabindex="-1"
+          [id]="tileId(ch)"
+          [attr.aria-selected]="i === cursor()"
+          [attr.aria-label]="ch.name"
+          [class.cursor]="i === cursor()"
+          [class.on-air]="radio.onAir() === ch.id"
+          (click)="choose(i)"
+        >
+          <app-station-tile [name]="ch.name" [slug]="ch.id" [logo]="ch.logo" />
+          @if (radio.onAir() === ch.id) {
+            <span class="eq" [class.wait]="radio.tuning()" aria-hidden="true"><i></i><i></i><i></i></span>
+          }
+        </button>
+      } @empty {
+        @for (n of [1, 2, 3, 4, 5]; track n) {
+          <span class="tile ghost"></span>
+        }
+      }
+    </div>
+    <div class="scroll" aria-hidden="true">
+      <span class="thumb" [style.left.%]="thumb().left" [style.width.%]="thumb().width"></span>
+    </div>
+  </div>
+
+  <button
+    type="button"
+    class="mute"
+    tabindex="-1"
+    [class.cursor]="cursor() === muteIndex()"
+    [class.active]="!radio.onAir()"
+    [attr.aria-pressed]="!radio.onAir()"
+    (click)="choose(muteIndex())"
+  >
+    <span class="mute-dot"></span>
+    <span class="mute-lbl">Mute</span>
+  </button>
+</div>
+
+<div class="caption" aria-live="polite">
+  <span class="caption-name">{{ caption() }}</span>
+  @if (cursorChannel(); as ch) {
+    @if (ch.genre || ch.hosts) {
+      <span class="caption-meta">
+        @if (ch.genre) {
+          <span class="genre">{{ ch.genre }}</span>
+        }
+        {{ ch.hosts }}
+      </span>
+    }
+  }
+  @if (needsGesture()) {
+    <span class="caption-hint">Click or press Enter to tune in</span>
+  }
+</div>
+
+@if (cursorShow(); as show) {
+  <div class="episodes" role="group" [attr.aria-label]="show.name + ' episodes'">
+    @for (ep of show.episodes; track ep.id; let n = $index) {
+      <button
+        type="button"
+        class="ep"
+        [class.on]="radio.episode() === ep"
+        [attr.aria-pressed]="radio.episode() === ep"
+        (click)="playEpisode(show, ep)"
+      >
+        <span class="ep-n">{{ n + 1 }}</span>
+        <span class="ep-title">{{ ep.title }}</span>
+        <span class="ep-dur">{{ fmt(ep.dur) }}</span>
+      </button>
+    }
+  </div>
+}

@@ -1,0 +1,102 @@
+"""Export stations from audio.rpf to Ogg Opus files + stations.json for the local player.
+
+Usage: python -I export_station.py <audio.rpf> <catalog2.json> <defs.json> <out_dir> [slug ...]
+
+Writes <out_dir>/stations/<slug>/... and <out_dir>/shared/ads/..., then (re)writes <out_dir>/stations.json
+covering every station whose folder has been exported.  File paths in the manifest are relative to <out_dir>.
+Files that already exist are skipped, so an interrupted export can be resumed.
+"""
+import sys, os, json
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import awcstream, oggopus
+from catalog2 import bank_packets
+
+
+def export_stream(f, off, path):
+    if os.path.exists(path):
+        return
+    h = awcstream.read_container(f, off)
+    pk = awcstream.channel_packets(f, h)
+    awcstream.write_ogg(path + '.part', pk[:2])
+    os.replace(path + '.part', path)
+
+
+def export_bank_stream(f, off, data, path):
+    if os.path.exists(path):
+        return
+    do, dz = data
+    f.seek(off + do); B = f.read(dz)
+    awcstream.write_ogg(path + '.part', [bank_packets(B)])
+    os.replace(path + '.part', path)
+
+
+def export_clips(f, cat, items, folder, prefix, out_dir, tick=None):
+    os.makedirs(os.path.join(out_dir, folder), exist_ok=True)
+    out = []
+    for k, (off, si) in enumerate(items):
+        c = cat[off]
+        rel = f'{folder}/{prefix}_{k:03d}.opus'
+        p = os.path.join(out_dir, rel)
+        if si is None:
+            export_stream(f, off, p); dur = c['dur']
+        else:
+            s = c['streams'][si]; export_bank_stream(f, off, s['data'], p); dur = s['dur']
+        out.append(dict(file=rel, dur=round(dur, 2), src=hex(off) + ('' if si is None else f':{si}')))
+        if tick:
+            tick(rel)
+    return out
+
+
+def main(rpf, cat_path, def_path, out_dir, *slugs, progress=None, cat=None):
+    if cat is None:
+        cat = {c['off']: c for c in json.load(open(cat_path))}
+    defs = json.load(open(def_path))
+    f = open(rpf, 'rb')
+    man_path = os.path.join(out_dir, 'stations.json')
+    manifest = json.load(open(man_path)) if os.path.exists(man_path) else {'stations': [], 'shared': {}}
+    done = {s['slug']: s for s in manifest['stations']}
+    todo = [st for st in defs['stations'] if not slugs or st['slug'] in slugs]
+
+    total = sum(len(st['songs']) + sum(len(v) for v in st['clips'].values()) for st in todo)
+    # Always walk the ad pool: files that exist are skipped, missing ones are written again.
+    need_ads = not slugs or 'ad' not in manifest.get('shared', {})
+    if need_ads:
+        total += len(defs['shared']['ad'])
+    count = [0]
+
+    def tick(rel):
+        count[0] += 1
+        if progress and (count[0] % 10 == 0 or count[0] == total):
+            progress(count[0] / max(1, total), f'{count[0]} of {total} files · {rel}')
+
+    if need_ads:
+        manifest.setdefault('shared', {})['ad'] = export_clips(f, cat, defs['shared']['ad'], 'shared/ads', 'ad', out_dir, tick)
+        print('shared ads', len(manifest['shared']['ad']), flush=True)
+
+    for st in todo:
+        base = f"stations/{st['slug']}"
+        os.makedirs(os.path.join(out_dir, base, 'songs'), exist_ok=True)
+        songs = []
+        for off in st['songs']:
+            c = cat[off]
+            name = f"track_{int(c['trackid'])}_{off:x}"
+            rel = f'{base}/songs/{name}.opus'
+            export_stream(f, off, os.path.join(out_dir, rel))
+            dj = {m[1]: m[2] / 48000 for m in c['markers'] if m[0] == 'dj'}
+            energy = [[round(m[2] / 48000, 2), m[0]] for m in c['markers'] if m[0] in ('low', 'medium', 'high')]
+            songs.append(dict(file=rel, trackid=int(c['trackid']), dur=c['dur'],
+                              intro=[round(dj.get('intro_start', 0), 2), round(dj.get('intro_end', 0), 2)],
+                              outro=[round(dj.get('outro_start', c['dur']), 2), round(dj.get('outro_end', c['dur']), 2)],
+                              energy=energy, src=hex(off)))
+            tick(rel)
+        clips = {k: export_clips(f, cat, v, f'{base}/{k}', k, out_dir, tick) for k, v in st['clips'].items()}
+        done[st['slug']] = dict(name=st['name'], slug=st['slug'], mode=st.get('mode', 'music'), archive=st['archive'], songs=songs, clips=clips)
+        order = {s['slug']: i for i, s in enumerate(defs['stations'])}
+        manifest['stations'] = sorted(done.values(), key=lambda s: order.get(s['slug'], 999))
+        json.dump(manifest, open(man_path + '.part', 'w'), indent=1)
+        os.replace(man_path + '.part', man_path)
+        print(st['slug'], len(songs), 'songs', {k: len(v) for k, v in clips.items()}, flush=True)
+
+
+if __name__ == '__main__':
+    main(*sys.argv[1:])
