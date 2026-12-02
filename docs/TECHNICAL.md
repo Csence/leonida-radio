@@ -35,9 +35,16 @@ These are the technical notes behind the extraction and the player: how the game
 
 All in the library folder (`library\` next to `RadioPlayer.exe`).
 
+**Layered containers.** Most songs are one stereo channel, or two mono channels for left and right. A few club mixes (The Vault, and four of Vice City Rap Radio's mix parts) store three channels that are each a complete stereo stream: the music plus crowd and ambience layers for playing inside the club.
+- **What's exported:** only the music layer, as one stereo stream.
+- **How it's picked:** it's the loudest layer, with the lowest signed headroom in the container's channel table. Its headroom is about −1.1 dB, against +1.4 to +11.4 dB for the ambience layers.
+- **The old bug:** earlier versions wrote layer 0 to the left ear and layer 1 to the right.
+- **Repairing old libraries:** running the extraction again fixes such files. They're recognisable because they were written as two separate Opus streams (channel mapping family 1), where a correct export is one stereo stream. Only containers with more than one channel are checked, so a rerun stays fast.
+
 | Path | Contents |
 |---|---|
-| `stations/st_<offset>/songs/track_<id>_<offset>.opus` | Songs, stereo Opus, named by the game's own track ID. Station folders are named after their archive's offset in `audio.rpf` |
+| `stations/st_<offset>/songs/track_<id>_<offset>.opus` | Songs, stereo Opus, named by the game's own track ID. Songs with no track ID are named `stream_<offset>.opus`. Station folders are named after their archive's offset in `audio.rpf` |
+| `stations/st_<offset>/mixes/` | The station's scheduled mixes and DJ sets, one file per part (see [Scheduled mixes](#scheduled-mixes)) |
 | `stations/st_<offset>/dj_intro/` | DJ lines the game calls `dj_intro_NN`, made to be spoken over a song's intro |
 | `stations/st_<offset>/dj_outro/` | `dj_outro_NN`, spoken over a song's outro |
 | `stations/st_<offset>/dj_to_news/` | `dj_to_news_NN`, hand-offs to the news |
@@ -92,30 +99,126 @@ This was reverse-engineered from the game executable. Category names were recove
 
 **Tune-in.** The first track after a station starts begins at a random point between **10% and 80%** of its length.
 
-**What couldn't be recovered.** The per-station tables, weights and curves live in the audio metadata, in the encrypted part of the archives.
+### The real tables
+
+The per-station tables, weights and curves are in the radio audio metadata, and they're **not encrypted**. They were decoded with REA, and the code that evaluates them was decompiled from the exe to pin down the meaning of each field.
+
+**Where they are:**
+- **The metadata files:** the first 48 MB of `audio.rpf` hold 13 audio metadata files, each stored as 64 KB zlib pages. Each file starts with a header: a u32 type, a u32 size and the magic `ea 88 5a 04`.
+- **The radio file** starts at `0x74e000` (header type `0x56`).
+- **The curves** are in the file at `0x37000` (header type `0x19`).
+
+**How objects link:**
+- **Each object** starts with its type byte and four `aa` bytes. The low 2 bits of the u32 at +1 are a flag.
+- **The radio file has two tables** after its data:
+  - a hash table: (name hash, offset) pairs, 86,715 of them
+  - an ID table: (name hash, kind) pairs, 98,212 of them
+- **References between objects** are indices into the ID table. ID → name hash → hash table → object. A kind of 256 means the object is in the curves file.
+
+**What the objects are:**
+
+| Type | Object | Layout |
+|---|---|---|
+| `0x10` | station | named `radio_<name>` (`radio_flash_fm`, `radio_vcrr`, …); its transition table at +0x18 |
+| `0x1E` | transition table | default option set, count, then (previous category → option set) pairs |
+| `0x1F` | option set | count at +5, then options: category, condition count, condition IDs |
+| `0x1C` | track list (category) | named `RADIO_TRACK_CATEGORY_*` (MUSIC, MUSIC_NIGHT, MUSIC_DJ2, ADVERT, NEWS, IDENT, DJ_BANTER, TALK, …) |
+| `0x13` | track | its track ID at +0x10. It's found by name at runtime, so no other object references it |
+
+**Conditions** (evaluated in `0x1401cb910`). Each returns a factor, or −1 for "no value":
+
+| Type | Factor |
+|---|---|
+| `0x21` | a constant |
+| `0x24` | seconds since category X last finished → curve |
+| `0x23` | a counter on category X's list → curve ("how many in a row"; see below) |
+| `0x2c`, `0x2d`, `0x2e`, `0x29` | the current or previous item is X → yes/no factor |
+| `0x28` | seconds since history item X → curve, or a constant if it never played |
+| `0x26` | the player's station → yes/no |
+| `0x27` | the hour of the day (0–24) → curve |
+| `0x31`, `0x34`, `0x35`, `0xc5` | availability and world-state checks |
+| `0x05` | a switch on a game variable that chooses between two conditions |
+
+**Combining** (`0x1401cb630`, `0x1401cb460`):
+1. An option's weight is the product of its conditions. Conditions flagged 1 multiply a **modifier** instead.
+2. An option is kept only if at least one condition gave a value and its weight is above 0.
+3. Every modifier that isn't 1 multiplies **all the other** options' weights.
+4. One weighted random pick is made.
+
+**Curves:**
+- **Type `0x04`:** (min, max, n, n points). Linear, with x clamped to the first and last point and y not clamped.
+- **Type `0x06`:** (min, max, n, n values). The value at floor(x), with x clamped to the table.
+
+**The tables:** there are 20 in all, used by 143 station objects.
+- **`0x2809`** is the **standard music-station table**, used by 9 stations.
+- **12 per-station variants** each add a few categories of their own.
+- **Several tables have a daily timetable** (condition `0x27`), switching to `RADIO_TRACK_CATEGORY_MUSIC_NIGHT` at night. Circoloco's, for example, switches at 21:00.
+- **`0x2921` and `0x2986`** are the talk stations WKTT and The Wipe.
+- **`0x27da`** is music only, alternating MUSIC and MUSIC_DJ2, with no ads or idents. It's used by Worldwide FM, Radio On-U, The Vault and most of the copies.
+
+**Which station uses which table.** Each folder is linked to its station object in two independent ways, and the two agree wherever both apply:
+- **By name.** The metadata files include a plain listing of `Core.RadioStation.<name>` names, and `joaat("radio_<name>")` is the station object's name hash. This names 21 of the stations.
+- **Through the songs.**
+  - A song's stream IDs (its channel IDs, 29-bit) are also entries in the ID table. So the sound objects that reference them can be followed up to the station: stream → `0x02` → `0x07` → `0x02`/`0x0c` → `0x0f` → `0x02` → `0x11` → station `0x10`.
+  - Each folder resolves to its real station object, plus copies of it that are on the default table.
+  - This also links Gloriana Blues Radio, whose object name isn't in the listing.
+
+The resulting map is `stations` in `radio_rules.json`. The Sniper of La Perle is the only music station without a link, so it uses the standard table.
+
+**Category names.** Three categories weren't in the code's own list. Their names were found by hashing one-, two- and three-word combinations of the radio words in the metadata's name listing:
+
+| Hash | Name |
+|---|---|
+| `0x2bcbae7c` | `RADIO_TRACK_CATEGORY_DJ_BANTER_STORY` |
+| `0xd4f555bd` | `RADIO_TRACK_CATEGORY_MUSIC_NIGHT` |
+| `0x59afa5b6` | `RADIO_TRACK_CATEGORY_MUSIC_DJ2` |
+
+A DJ banter story is allowed only 20–30 minutes after the last one, has a weight of ×1.5, and is always followed by music. The player plays the station's long DJ segments for it.
+
+**The counter** (`0x23`). Its value is read from the track list's runtime state (+0x60). The code that writes that field wasn't found, but the data supports "how many in a row" over a total count:
+- **The categories match.** In 52 of the 53 uses, the counter's category is the row's previous category. The one exception (Symphony FM's table) is a row copied from the standard table.
+- **A total count can't work.** It would stop ads for good after the first break, because the ADVERT table falls to 0 after 2.
+- **What's still unconfirmed** is only what resets the run. The player resets it whenever another category plays.
+
+The decoding tools and the decoded tables are in `research/` (`research/tools/decode_rules.py`, `to_player_rules2.py`), which isn't part of the repository.
 
 ## How the player plays it
 
-`programme()` in `player/src/app/radio/radio.service.ts` reimplements the engine above:
-- **Next category:** a weighted pick from the previous category's row, with weights multiplied by curve-based conditions. Fallbacks work as in the game.
+`programme()` in `player/src/app/radio/radio.service.ts` runs the game's algorithm above. **`radio_rules.json` holds the game's tables:** each station's own table (`stations` → `tables`), with the standard music-station table (`0x2809`) for the rest. They're converted with `research/tools/to_player_rules2.py`.
+- **Next category:** the previous category's row (`start` before the first item). Each option's weight is the product of its conditions; modifiers scale the other options; then one weighted pick is made. An option whose category has nothing to play on the station is dropped. That includes the game categories the player has no clips for, which appear as `CAT_<hash>`.
+- **Conditions:**
+  - `const`
+  - `secondsSince`: the game's curves, in seconds
+  - `runLength`: items in a row, through a step table
+  - `playerStation`: always "yes", since you're listening
+  - `hourOfDay`: your local time. In Live mode it's taken from the shared station clock, so every station follows the same day.
+- **News:** it uses the game's rule for when no fresh story is waiting, so it plays at most once an hour. The DJ's "to the news" line leads in where the station has one, and only stations with such lines carry news.
 - **Within a category:** items play round-robin through a station-seeded shuffle.
-- **Ad breaks:** they're counted, so a break's length depends on how many ads it has already played.
 - **Tune-in:** the first song starts at a random 10–80%.
 
-The values come from **`radio_rules.json`**, a reconstruction tuned to sound like the game's radio. Edit it to change how often ads, news, idents or banter play. In a 4-hour simulation this gives:
-- **Ad breaks:** 1–4 ads every 10–20 minutes.
-- **News:** a Weasel News bulletin every 25–40 minutes, led in by the DJ's "to the news" line. Only stations whose DJs have such lines carry news.
-- **Idents and banter:** an ident every couple of songs and occasional DJ banter.
+**Stations differ.** Each station follows its own table:
+- **Flash FM:** 3-ad breaks and 3 songs in a row.
+- **Vice City Rap Radio and V-Rock:** 3 songs between breaks.
+- **Symphony FM:** one piece at a time and 1-ad breaks.
+- **Circoloco and Honey FM:** their night music lists.
+- **Worldwide FM and Radio On-U:** music only.
+
+What the standard table gives, simulated over 24 hours on three stations:
+- **Songs:** at least 2 in a row before anything else. The MUSIC run's modifier is 0 for the first two songs, 1 after two, 2 after three.
+- **Ad breaks:** exactly 2 ads and then an ident, every 11–18 minutes. An ad needs 8 minutes since the last one, and the weight rises to 3.0 at about 13 minutes.
+- **Idents:** at least 5 minutes apart.
+- **DJ banter:** from about 8.5 minutes after the last.
+- **DJ banter stories** (`DJ_BANTER_STORY`, the long DJ segments): from 20 minutes after the last, about every 35–40 minutes.
+- **News:** at most once an hour.
 
 | Category | Clips |
 |---|---|
-| MUSIC | the station's songs |
+| MUSIC, MUSIC_NIGHT, MUSIC_DJ2 | the station's songs. The night and second-DJ lists aren't separated in the extracted audio. |
 | IDENT | `ident` |
-| DJ_BANTER | `dj_solo` |
+| DJ_BANTER | `dj_general` lines over 6 s |
+| DJ_BANTER_STORY | `dj_solo`, the long DJ segments |
 | ADVERT | shared ads plus the station's own ads |
-| TO_NEWS | `dj_to_news` |
-| NEWS | `shared/news` |
-| WEATHER | none identified, so the advert fallback applies |
+| NEWS | `shared/news`, after a `dj_to_news` line |
 
 Songs get DJ lines over their intro and outro markers (`djIntroChance` and `djOutroChance` in the rules file), with the music ducked under the voice.
 
@@ -158,15 +261,29 @@ The talk segments are joined into whole episodes.
 
 **Shows:**
 - **The Wipe:** Ask Dr. Nita (4 episodes), She Got Assets (4), El Otro Lado (2).
-- **WKTT Talk Radio:** The Richard Bastion Show (2, plus short calls), Hit the Bricks (1).
-- **Standalone podcasts:** Drunk Kings (5), Final Act (4), Safe Trap (3), Fuck, Marry, Murder (4), and an untitled Vice City history podcast (2).
+- **WKTT Talk Radio:** The Richard Bastion Show (3), Hit the Bricks (1).
+- **Standalone podcasts:** Drunk Kings (5), Final Act (4), Safe Trap (3), Fuck, Marry, Murder (6), and the Vice City history podcast (2).
 
 **Order within an episode:** parts are joined in archive order, and where the transcripts show "let's go to commercial" followed by "welcome back", that order is confirmed. The middle parts of El Otro Lado episode 1 and Richard Bastion episode 1 aren't fully checked.
+
+## Scheduled mixes
+
+Some stations play long mixes and DJ sets as single programmes, not as part of their song rotation.
+
+- **Which ones:** `MIXES` in `server/extract/build_defs.py` lists them by stream offset, with their titles and their parts in play order:
+  - Worldwide FM: Gilles Peterson mix
+  - Radio On-U: reggae mix
+  - The Sniper of La Perle: Michael Brun mix
+  - Vice City Rap Radio: DJ Stevie J live set (four parts) and Bodega the DJ mix (three parts). The Bodega mix isn't named on air. It's placed on this station because its credits sit next to DJ Stevie J's.
+- **Where they're written:** each part is one Opus file in `stations/<slug>/mixes/`. `stations.json` lists them under `mixes`, with the title, the length and the file of each part. They aren't in the station's song list, so they're never shuffled into the music.
+- **When they play:** the player (`programme()` in `radio.service.ts`) reads `mixSchedule` from `content/radio_rules.json`. The first slot falls `firstAfterMinutes` (40) into the programme clock, plus a per-station offset of up to one period. After that a slot falls every `everyHours` (6). A due slot plays the station's next mix, part by part, then an ident. Then the normal rotation carries on.
+- **Not affected:** The Vault has no slots. Its one 84-minute track is in the normal rotation, and the player streams it rather than decoding it, because it's too long to hold in memory.
+- **Not known:** the game's own timetable for these mixes. The 6-hour period is a reconstruction, not a value read from the game.
 
 ## Station logos
 
 `server/extract/export_logos.py` exports the logos from the UI texture pack `data/ttdb/ui/ttdb_ui.ttpf`.
-- **What it writes:** 256×256 station logos, podcast covers in `logos/podcasts/`, and in `logos/extra/` logos for stations that have no folder yet.
+- **What it writes:** station logos at the texture's own size, podcast covers in `logos/podcasts/`, and in `logos/extra/` logos for stations that have no folder yet.
 - **How they were found:** by eye, from contact sheets of every decodable texture. The Sniper of La Perle's cover (texture 639) and The Vault's logo (texture 4381) were found by matching a screenshot against every texture with `research/tools/find_logo.py`. The texture numbers are in `export_logos.py`.
 
 To browse the textures yourself:
@@ -180,13 +297,10 @@ python -I server\extract\ttdb_textures.py <game>\data\ttdb\ui\ttdb_ui.ttpf sheet
 - **zlib chunks** (`0x20`) are about two thirds of the UI pack, and hold almost every logo.
 - **BCPack chunks** hold the rest. BCPack is the Xbox Series texture compression, an rANS entropy coder over BC blocks, with one codec per format: `0x04` BC1, `0x0C` BC3, `0x10` BC4, `0x14` BC5, `0x1C` BC7.
   - `server/extract/bcpack.py` decodes BC7, adapted from [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs). It matches bcpack-rs byte for byte on all 915 BC7 chunks of the UI pack.
-  - The Vault's logo is the only logo that needs it. The other BCPack codecs aren't handled, and textures in them are skipped.
-- **The texture index (`ETPF`)** starts at the offset in the header, `u32 @ 0x10` × 256. Each texture has a descriptor (size, format: BC1, BC3 or BC7, and offset in the unpacked data) and an 8-byte name hash. Texture numbers are positions in this index.
-  - Before December 2026 the reader started 175 entries into the index, so older notes number textures 175 lower.
-- **Chunk and texture offsets** are 4 KB pages. A chunk entry's page number is split: its low 2 bits are bits 30–31 of the first word.
-  - Read this way, the reader matches the earlier one exactly on 3,750 of the 3,754 textures both could decode.
-  - The two disagree on the other 4, none of them a logo, so the offset rule isn't fully understood for every texture.
-- **Blocks are swizzled.** The bit pattern depends on the texture size. Patterns are worked out for 128, 256 and 512 squares; other sizes fall back to 4 KB tiles in row-major order.
+  - The Vault's logo is in a BC7 BCPack chunk, so it's decoded. The other BCPack codecs aren't handled, and textures in them are skipped.
+- **The texture index (`ETPF`)** starts at the offset in the header, `u32 @ 0x10` × 256. Each texture has a descriptor (size, format: BC1, BC3 or BC7, and offset in the unpacked data) and an 8-byte name hash. Texture numbers are positions in this index, counted from its first entry.
+- **Chunk entries** are two u32 words each. The first holds the packed offset (in 256-byte units), the codec and bits of the unpacked offset. The second holds the rest of the unpacked offset, in 4 KB units. The exact bit layout is in the docstring of `ttdb_textures.py`.
+- **Blocks are swizzled.** Blocks are stored in 4 KB tiles, and the whole texture is laid out by a bit pattern that depends on its size. Patterns are worked out for 128, 256 and 512 squares. Other sizes use the 4 KB tile layout.
 
 ## Research
 
@@ -204,6 +318,7 @@ Two tools in `server/extract/` are useful for looking around beyond what the pla
 
 - **`dj_general`** lines aren't sub-categorised: time of day, generic chatter, weather and so on.
 - **Weather and music beds.** No weather pool was found; weather seems to live inside the stations' own DJ clips. Some speechless pools may be the beds that play under DJ banter, but that isn't confirmed.
-- **Talk station structure is partly guessed.** The Wipe and WKTT are archives of segments that share only 2–3 track IDs, grouped into episodes by transcript. The long single-track mixes all belong to stations (see Scheduled mixes in the research notes) and play in scheduled slots.
+- **Talk station structure is partly guessed.** The Wipe and WKTT are archives of segments that share only 2–3 track IDs, grouped into episodes by transcript.
+- **Long-form streams.** Long streams that aren't assigned to a station, or to a mix above, are grouped into a `st_longform` folder. Their names and places in the game aren't known.
 - **Coverage.** 904 of the 910 tracks that carry a track ID are exported. The other 6 are exact duplicates (same ID and length). Songs without `dj` markers play with no talkover.
 - **Classification by shape.** Clips other than the named DJ lines were sorted by mono/stereo and length, and haven't been checked by ear.

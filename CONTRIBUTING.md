@@ -63,6 +63,7 @@ Then open <http://localhost:4200>. To try the extraction, you need a copy of the
 - **Keep the progress output working.** With `--json`, progress lines start with `@@` and the server reads them to drive the progress bar. Keep the exit codes in `extract_all.py` as documented there.
 - **No re-encoding.** Audio is copied from the game's Opus packets as it is.
 - **A new script in `server/extract/`** is picked up by `build.ps1` automatically.
+- **Code from another project.** Keep its license header, and add its name, the commit you took it from and its license text to `THIRD_PARTY_NOTICES.md`.
 
 ### Game versions
 

@@ -7,6 +7,8 @@ import {
   Item,
   RadioData,
   RadioRules,
+  RuleCondition,
+  RuleTable,
   Show,
   Station,
   StationInfo,
@@ -47,6 +49,7 @@ const VOICE = new Set(['dj', 'to_news']);
 const CAT_ITEM = {
   IDENT: 'ident',
   DJ_BANTER: 'dj',
+  DJ_BANTER_STORY: 'dj',
   ADVERT: 'ad',
   TO_NEWS: 'to_news',
   NEWS: 'news',
@@ -56,7 +59,7 @@ const DEFAULT_RULES: RadioRules = {
   tuneInStart: [0.1, 0.8],
   djIntroChance: 0.6,
   djOutroChance: 0.4,
-  transitions: { MUSIC: [{ cat: 'MUSIC', weight: 1 }] },
+  transitions: { MUSIC: [{ cat: 'MUSIC', conditions: [{ type: 'const', value: 1 }] }] },
 };
 
 function curveAt(pts: [number, number][] | undefined, x: number) {
@@ -239,7 +242,7 @@ export class RadioService {
         json<{ stations?: Record<string, StationInfo> }>('station_info.json', {}),
         json<RadioRules | null>('radio_rules.json', null),
       ]);
-      this.rules = rules?.transitions ? rules : DEFAULT_RULES;
+      this.rules = rules?.tables || rules?.transitions ? rules : DEFAULT_RULES;
       data.shared ??= {};
       data.stations.forEach((st, i) => {
         st.index = i;
@@ -573,33 +576,43 @@ export class RadioService {
 
   // ---- programme ----------------------------------------------------------------------------
   // ---- Programming engine, rebuilt from the game's own scheduler (game_scarlett_master.exe) ----
-  // After each item the game picks the next CATEGORY from the row for the previous category in a
-  // per-station transition table: a weighted random pick whose weights are multiplied by conditions
-  // (time since a category last played, items since then, previous item, ads so far in the current
-  // break) run through curves. An empty category falls back to MUSIC; WEATHER falls back to ADVERT.
-  // Inside a category it continues through the list from the last item played. The real tables are
-  // in encrypted metadata, so radio_rules.json holds a reconstruction.
+  // After each item the game picks the next CATEGORY from the row for the previous category in the
+  // station's transition table (0x1401cb460): every option's weight is the product of its conditions
+  // (0x1401cb630, 0x1401cb910), 'modifier' conditions scale all the other options instead, and one
+  // weighted random pick is made. radio_rules.json holds the game's standard music-station table,
+  // decoded from the radio metadata in audio.rpf. Inside a category it continues through the list
+  // from the last item played.
   //
   // Endless and deterministic for a station (seeded), so Live mode can resume mid-show.
-  private *programme(st: Station, seed: number): Generator<Item, never> {
+  private *programme(st: Station, seed: number, startAt = Date.now() / 1000): Generator<Item, never> {
     if (st.mode === 'talk') return yield* this.talkProgramme(st, seed);
     const R = this.rules,
       r = rng(seed),
       C = st.clips;
+    // the station's own transition table, or the game's standard music-station table
+    const T: RuleTable = R.tables?.[R.stations?.[st.slug] ?? R.defaultTable ?? ''] ??
+      (R.tables && R.defaultTable ? R.tables[R.defaultTable] : undefined) ?? {
+        start: R.start,
+        transitions: R.transitions ?? {},
+      };
+    // the game's music lists (day, night, second DJ): all play the station's songs
+    const isMusic = (k: Category | null) => k === 'MUSIC' || k === 'MUSIC_NIGHT' || k === 'MUSIC_DJ2';
     // stations whose DJs hand over to the news carry it
     const hasNews = (C['dj_to_news'] ?? []).length > 0;
-    const pools: Record<Category, (Clip | Station['songs'][number])[]> = {
+    const pools: Record<string, (Clip | Station['songs'][number])[]> = {
       MUSIC: st.songs,
       IDENT: C['ident'] ?? [],
-      DJ_BANTER: (C['dj_solo'] ?? []).length ? C['dj_solo']! : (C['dj_general'] ?? []).filter((c) => c.dur > 6),
+      DJ_BANTER: (C['dj_general'] ?? []).filter((c) => c.dur > 6),
+      DJ_BANTER_STORY: C['dj_solo'] ?? [],
       ADVERT: (R.noAdverts ?? []).includes(st.slug) ? [] : (this.data!.shared.ad ?? []).concat(C['station_ad'] ?? []),
       TO_NEWS: C['dj_to_news'] ?? [],
       NEWS: hasNews ? (this.data!.shared.news ?? []) : [],
       WEATHER: C['weather'] ?? [],
     };
+    const mixes = st.mixes ?? [];
     // each list plays round-robin from a station-seeded shuffle, like the game continuing from the last item
-    const order = {} as Record<Category, (Clip | Station['songs'][number])[]>,
-      pos = {} as Record<Category, number>;
+    const order = {} as Record<string, (Clip | Station['songs'][number])[]>,
+      pos = {} as Record<string, number>;
     for (const k of Object.keys(pools) as Category[]) {
       const a = pools[k].slice();
       for (let i = a.length - 1; i > 0; i--) {
@@ -610,7 +623,7 @@ export class RadioService {
       pos[k] = 0;
     }
     const nextOf = (k: Category) => order[k][pos[k]++ % order[k].length];
-    const avail = (k: Category) => (pools[k] ?? []).length > 0;
+    const avail = (k: Category) => (pools[isMusic(k) ? 'MUSIC' : k] ?? []).length > 0;
     const resolve = (k: Category): Category =>
       avail(k)
         ? k
@@ -628,37 +641,40 @@ export class RadioService {
     // the station has been on air for a while: seed the history with a random phase per station
     for (const [k, mins, items] of [
       ['ADVERT', 14, 4],
-      ['NEWS', 32, 8],
+      ['NEWS', 60, 15],
       ['DJ_BANTER', 12, 3],
+      ['DJ_BANTER_STORY', 30, 8],
       ['IDENT', 6, 2],
       ['WEATHER', 40, 10],
     ] as [Category, number, number][])
       last[k] = { t: -r() * mins * 60, n: -Math.floor(r() * items) };
     let clock = 0,
       count = 0,
-      prev: Category = 'MUSIC',
-      inBreak = 0;
+      prev: Category | null = null,
+      run = 0; // how many items in a row were `prev`
+    // the station's next mix, as show parts
+    let mixIdx = 0;
+    const nextMixParts = (): Item[] => {
+      const mx = mixes[mixIdx++ % mixes.length];
+      return mx.parts.map((p, k) => ({
+        type: 'part',
+        k,
+        n: mx.parts.length,
+        start: 0,
+        end: p.dur,
+        show: { id: st.slug, name: 'Scheduled mix', host: st.name, station: st.name, episodes: [] },
+        ep: { id: `mix${mixIdx}-${k}`, title: mx.title, segments: [], file: p.file } as unknown as Episode,
+      }));
+    };
     // Scheduled mixes: like the game's station schedule (0x14245e740), a due slot plays ahead of the
     // normal rotation. Slots repeat every `everyHours`; each one plays the station's next mix.
-    const mixes = st.mixes ?? [];
     const every = (R.mixSchedule?.everyHours ?? 3) * 3600;
     let nextMix = (R.mixSchedule?.firstAfterMinutes ?? 40) * 60 + r() * every;
-    let mixIdx = 0;
     while (true) {
       if (mixes.length && clock >= nextMix) {
-        const mx = mixes[mixIdx++ % mixes.length];
-        for (const [k, p] of mx.parts.entries()) {
-          const part: Item = {
-            type: 'part',
-            k,
-            n: mx.parts.length,
-            start: 0,
-            end: p.dur,
-            show: { id: st.slug, name: 'Scheduled mix', host: st.name, station: st.name, episodes: [] },
-            ep: { id: `mix${mixIdx}-${k}`, title: mx.title, segments: [], file: p.file } as unknown as Episode,
-          };
+        for (const part of nextMixParts()) {
           yield part;
-          clock += p.dur;
+          clock += part.type === 'part' ? part.end : 0;
           count++;
         }
         nextMix += every;
@@ -670,48 +686,74 @@ export class RadioService {
           last['IDENT'] = { t: clock, n: count };
         }
         prev = 'IDENT';
-        inBreak = 0;
+        run = 1;
         continue;
       }
-      const row = R.transitions[prev] ?? R.transitions.MUSIC ?? [];
-      const opts: [Category, number][] = [];
-      for (const o of row) {
-        if (!(avail(o.cat) || o.cat === 'WEATHER' || (o.cat === 'TO_NEWS' && avail('NEWS')))) continue;
-        let w = o.weight ?? 1;
-        for (const c of o.conditions ?? []) {
-          const L = c.cat ? last[c.cat] : undefined;
-          if (c.type === 'prevIs') w *= prev === c.cat ? (c.yes ?? 1) : (c.no ?? 1);
-          else
-            w *= curveAt(
-              c.curve,
-              c.type === 'timeSince'
-                ? L
-                  ? (clock - L.t) / 60
-                  : 999
-                : c.type === 'countSince'
-                  ? L
-                    ? count - L.n
-                    : 999
-                  : c.type === 'inBreak'
-                    ? inBreak
-                    : 0,
-            );
-          if (w <= 0) break;
+      const row = (prev && T.transitions[prev]) || T.start || T.transitions['MUSIC'] || [];
+      const factor = (c: RuleCondition): number => {
+        switch (c.type) {
+          case 'const':
+            return c.value ?? 1;
+          case 'secondsSince': {
+            const L = c.cat ? last[c.cat] : undefined;
+            return curveAt(c.curve, L ? clock - L.t : clock + 3600);
+          }
+          case 'runLength': {
+            const t = c.table ?? [];
+            if (!t.length) return -1;
+            const n = prev === c.cat ? run : 0;
+            return t[Math.min(Math.max(Math.floor(n), 0), t.length - 1)];
+          }
+          case 'playerStation':
+            return c.yes ?? 1;
+          case 'hourOfDay': {
+            const d = new Date((startAt + clock) * 1000);
+            return curveAt(c.curve, d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600);
+          }
+          default:
+            return -1; // a condition the player doesn't know: no value, like the game's -1
         }
-        if (w > 0) opts.push([o.cat, w]);
+      };
+      // weights and modifiers per option (0x1401cb630)
+      const opts: { cat: Category; w: number; mod: number }[] = [];
+      for (const o of row) {
+        if (!avail(o.cat)) continue; // nothing to play in that category: the option is dropped
+        let w = 1,
+          mod = 1,
+          applied = false;
+        for (const c of o.conditions ?? []) {
+          const f = factor(c);
+          if (f === -1) continue;
+          applied = true;
+          if (c.modifier) mod *= f;
+          else w *= f;
+          if (w === 0) break;
+        }
+        if (applied && w > 0) opts.push({ cat: o.cat, w, mod });
       }
+      // each option's modifier scales every other option (0x1401cb460), then one weighted pick
+      for (const o of opts)
+        if (o.mod !== 1) for (const p of opts) if (p !== o) p.w *= o.mod;
       let cat: Category = 'MUSIC';
-      if (opts.length) {
-        let x = r() * opts.reduce((s, o) => s + o[1], 0);
-        for (const [k, w] of opts)
-          if ((x -= w) <= 0) {
-            cat = k;
+      const total = opts.reduce((s, o) => s + o.w, 0);
+      if (total > 0) {
+        let x = r() * total;
+        for (const o of opts)
+          if ((x -= o.w) <= 0) {
+            cat = o.cat;
             break;
           }
       }
       cat = resolve(cat);
+      // the DJ hands over to the news where the station has a line for it
+      if (cat === 'NEWS' && avail('TO_NEWS')) {
+        const hand: Item = { type: 'to_news', clip: nextOf('TO_NEWS') as Clip };
+        yield hand;
+        clock += durOf(hand);
+        count++;
+      }
       let item: Item;
-      if (cat === 'MUSIC') {
+      if (isMusic(cat)) {
         const s = nextOf('MUSIC') as Station['songs'][number];
         const iw = s.intro[1] - s.intro[0],
           ow = s.outro[1] - s.outro[0];
@@ -722,12 +764,12 @@ export class RadioService {
         if (r() < (R.djOutroChance ?? 0.4))
           outro = fitLine(C['dj_outro'], ow, r) || (r() < 0.4 ? fitLine(C['dj_general'], ow, r) : null);
         item = { type: 'song', song: s, intro, outro };
-      } else item = { type: CAT_ITEM[cat], clip: nextOf(cat) as Clip };
+      } else item = { type: CAT_ITEM[cat as keyof typeof CAT_ITEM] ?? 'dj', clip: nextOf(cat) as Clip };
       yield item;
       clock += durOf(item);
       count++;
       last[cat] = { t: clock, n: count };
-      inBreak = cat === 'ADVERT' ? inBreak + 1 : 0;
+      run = cat === prev ? run + 1 : 1;
       prev = cat;
     }
   }
@@ -845,12 +887,15 @@ export class RadioService {
     if (this.active.length) this.stopAll();
     this.stopTalkPart();
     this.tuning.set(true);
-    const gen = this.programme(st, 0x5eed + st.index * 7919);
+    // when the programme's clock 0 is, so time-of-day rules follow the listener's clock
+    const nowS = Date.now() / 1000;
+    const startAt = this.live() ? nowS - ((nowS - LIVE_EPOCH) % LIVE_LOOP) : nowS;
+    const gen = this.programme(st, 0x5eed + st.index * 7919, startAt);
     let item = gen.next().value,
       offset = 0;
     if (this.live()) {
       // the station has been on air since a fixed epoch
-      let t = (Date.now() / 1000 - LIVE_EPOCH) % LIVE_LOOP;
+      let t = nowS - startAt;
       while (t > durOf(item)) {
         t -= durOf(item);
         item = gen.next().value;

@@ -7,7 +7,7 @@ Issues are how you report a bug, ask for a feature or share what you've found ou
 ## Before you open one
 
 - **Search first.** Look through the [open and closed issues](../../../issues?q=is%3Aissue) to see whether someone has already reported it. If so, add what you know to that issue instead of opening a new one.
-- **Check the known gaps.** Some things are already known not to work, such as missing song titles and The Vault's logo. They're listed under [Known gaps](../README.md#known-gaps) in the README.
+- **Check the known gaps.** Some things are already known not to work, such as songs with no title. They're listed under [Known gaps](../README.md#known-gaps) in the README.
 - **Try the latest version.** Download the newest `RadioPlayer.exe` from [Releases](../../../releases) and check that the problem is still there.
 - **One problem per issue.** If you've found two things, open two issues.
 

@@ -12,11 +12,45 @@ import awcstream, oggopus
 from catalog2 import bank_packets
 
 
-def export_stream(f, off, path):
+def is_stereo(packets, sample=200):
+    """True if the channel's Opus packets are stereo-coded (TOC stereo bit)."""
+    return all(p[0] & 4 for p in packets[:sample])
+
+
+def music_layer(h):
+    """Of several channels that are each a full stereo stream (club mixes such as The Vault: music,
+    crowd and ambience layers), the music one: the loudest, i.e. the lowest signed headroom."""
+    signed = [c['headroom'] - 0x10000 if c['headroom'] >= 0x8000 else c['headroom'] for c in h['chans']]
+    return signed.index(min(signed))
+
+
+def opus_mapping_family(path):
+    """The channel mapping family in an Ogg Opus file's OpusHead (0 = mono/stereo, 1 = several streams)."""
+    with open(path, 'rb') as fh:
+        head = fh.read(512)
+    i = head.find(b'OpusHead')
+    return head[i + 18] if i >= 0 and len(head) > i + 18 else None
+
+
+def export_stream(f, off, path, nch=None):
+    h = None
     if os.path.exists(path):
-        return
-    h = awcstream.read_container(f, off)
+        if nch is not None and nch < 2:
+            return   # one channel: nothing a layered export could have got wrong
+        # Keep it, unless it's a layered container written by an older version, which put two stereo
+        # layers in the two ears (mapping family 1); the fixed export is one stereo stream (family 0).
+        if opus_mapping_family(path) != 1:
+            return
+        h = awcstream.read_container(f, off)
+        if len(h['chans']) < 2:
+            return
+    h = h or awcstream.read_container(f, off)
     pk = awcstream.channel_packets(f, h)
+    layered = len(pk) > 1 and all(is_stereo(p) for p in pk)
+    if os.path.exists(path) and not layered:
+        return   # a genuine two-channel stream: already right
+    if layered:
+        pk = [pk[music_layer(h)]]   # separate stereo layers: keep the music, not left = layer 0, right = layer 1
     awcstream.write_ogg(path + '.part', pk[:2])
     os.replace(path + '.part', path)
 
@@ -38,7 +72,7 @@ def export_clips(f, cat, items, folder, prefix, out_dir, tick=None):
         rel = f'{folder}/{prefix}_{k:03d}.opus'
         p = os.path.join(out_dir, rel)
         if si is None:
-            export_stream(f, off, p); dur = c['dur']
+            export_stream(f, off, p, c.get('nch')); dur = c['dur']
         else:
             s = c['streams'][si]; export_bank_stream(f, off, s['data'], p); dur = s['dur']
         out.append(dict(file=rel, dur=round(dur, 2), src=hex(off) + ('' if si is None else f':{si}')))
@@ -84,7 +118,7 @@ def main(rpf, cat_path, def_path, out_dir, *slugs, progress=None, cat=None):
             tid = int(c['trackid']) if c.get('trackid') is not None else 0
             name = f"track_{tid}_{off:x}" if tid else f"stream_{off:x}"   # a few songs carry no track ID
             rel = f'{base}/songs/{name}.opus'
-            export_stream(f, off, os.path.join(out_dir, rel))
+            export_stream(f, off, os.path.join(out_dir, rel), c.get('nch'))
             dj = {m[1]: m[2] / 48000 for m in c['markers'] if m[0] == 'dj'}
             energy = [[round(m[2] / 48000, 2), m[0]] for m in c['markers'] if m[0] in ('low', 'medium', 'high')]
             songs.append(dict(file=rel, trackid=tid, dur=c['dur'],
@@ -102,7 +136,7 @@ def main(rpf, cat_path, def_path, out_dir, *slugs, progress=None, cat=None):
                 tid = int(c['trackid']) if c.get('trackid') is not None else 0
                 rel = f"{base}/mixes/mix_{tid}_{off:x}.opus" if tid else f"{base}/mixes/mix_{off:x}.opus"
                 os.makedirs(os.path.join(out_dir, base, 'mixes'), exist_ok=True)
-                export_stream(f, off, os.path.join(out_dir, rel))
+                export_stream(f, off, os.path.join(out_dir, rel), c.get('nch'))
                 parts.append(dict(file=rel, trackid=tid, dur=c['dur'], src=hex(off)))
                 tick(rel)
             mixes.append(dict(title=mx['title'], dur=round(sum(p['dur'] for p in parts), 2), parts=parts))

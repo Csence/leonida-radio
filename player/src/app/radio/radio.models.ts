@@ -69,20 +69,49 @@ export type Item =
   | { type: 'part'; show: Show; ep: Episode; k: number; n: number; start: number; end: number };
 
 /**
- * radio_rules.json: the programming rules, in the shape the game's scheduler uses. After each item
- * the row for the previous category gives the options for the next; each option's weight is
- * multiplied by its conditions.
+ * radio_rules.json: the game's programming rules (its standard music-station table). After each item
+ * the row for the previous category gives the options for the next; each option's weight is the
+ * product of its conditions, and 'modifier' conditions scale the other options instead.
  */
-export type Category = 'MUSIC' | 'IDENT' | 'DJ_BANTER' | 'ADVERT' | 'TO_NEWS' | 'NEWS' | 'WEATHER';
+/**
+ * The categories the player has clips for. Game categories it has none for appear in the rules as
+ * CAT_<hash> and are always dropped, as the game drops a category with nothing to play.
+ */
+export type Category =
+  | 'MUSIC'
+  | 'MUSIC_NIGHT'
+  | 'MUSIC_DJ2'
+  | 'IDENT'
+  | 'DJ_BANTER'
+  | 'DJ_BANTER_STORY'
+  | 'ADVERT'
+  | 'TO_NEWS'
+  | 'NEWS'
+  | 'WEATHER'
+  | (string & {});
 
 export interface RuleCondition {
-  /** timeSince: minutes since cat last played; countSince: items since; prevIs: previous item was cat; inBreak: ads so far in this break. */
-  type: 'timeSince' | 'countSince' | 'prevIs' | 'inBreak';
+  /**
+   * const: `value`. secondsSince: seconds since `cat` last finished, through `curve`. runLength: how
+   * many items in a row (ending with the previous one) were `cat`, through `table`. playerStation:
+   * `yes` (the player is always listening). hourOfDay: the local hour (0-24), through `curve`.
+   */
+  type: 'const' | 'secondsSince' | 'runLength' | 'playerStation' | 'hourOfDay';
   cat?: Category;
-  /** [[x, y], ...], linear between points and flat beyond the ends. */
+  value?: number;
+  /** [[x, y], ...], linear between points; x is clamped to the first and last point, y isn't. */
   curve?: [number, number][];
+  /** Step table: the value at floor(x), with x clamped to the table. */
+  table?: number[];
   yes?: number;
   no?: number;
+  /** Scales every other option's weight instead of this option's. */
+  modifier?: boolean;
+}
+
+export interface RuleOption {
+  cat: Category;
+  conditions: RuleCondition[];
 }
 
 export interface RadioRules {
@@ -97,7 +126,20 @@ export interface RadioRules {
    * first one `firstAfterMinutes` in (plus a per-station offset). Each slot plays the station's next mix.
    */
   mixSchedule?: { everyHours: number; firstAfterMinutes: number };
-  transitions: Partial<Record<Category, { cat: Category; weight?: number; conditions?: RuleCondition[] }[]>>;
+  /** Table used by stations not listed in `stations`. */
+  defaultTable?: string;
+  /** Station folder -> table id. */
+  stations?: Record<string, string>;
+  tables?: Record<string, RuleTable>;
+  /** A single table, for rules files without `tables`. */
+  start?: RuleOption[];
+  transitions?: Partial<Record<Category, RuleOption[]>>;
+}
+
+/** One transition table: options before the first item, and per previous category. */
+export interface RuleTable {
+  start?: RuleOption[];
+  transitions: Partial<Record<Category, RuleOption[]>>;
 }
 
 /** Which list the selector shows: radio stations, or podcasts and long-form mixes. */

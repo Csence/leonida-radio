@@ -5,7 +5,7 @@ A player for the in-game radio of **Grand Theft Auto VI**, running in your brows
 - **Music stations** play as they do in the game. DJs talk over song intros and outros, and there are idents, ad breaks and Weasel News bulletins.
 - **Talk stations and podcasts** play their shows episode by episode.
 
-**This repository contains no game content.** It has no audio, logos or text from the game. The player only works with files you extract yourself from your own copy of the game. The first time you start it, it asks for your game folder and extracts what it needs, with a progress bar.
+**This repository contains no game content.** It has no audio or images from the game, and no game text. The only data taken from the game is factual: station names, song titles and track IDs. The player only works with files you extract yourself from your own copy of the game. The first time you start it, it asks for your game folder and extracts what it needs, with a progress bar.
 
 > This is an unofficial fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. All game content belongs to its owners. Don't share the extracted files.
 
@@ -15,7 +15,7 @@ A player for the in-game radio of **Grand Theft Auto VI**, running in your brows
 |---|---|
 | **The game** | An installed copy of GTA VI whose files you can read on a PC: the **Xbox Series X\|S** build with the file sizes listed under [Game files needed](#game-files-needed). |
 | **Windows 10 or 11, 64-bit** | `RadioPlayer.exe` is a Windows program. |
-| **About 5 GB of free space** | For the extracted audio, next to `RadioPlayer.exe`. |
+| **About 6 GB of free space** | For the extracted audio, next to `RadioPlayer.exe`. The extraction checks this before it starts. |
 | **A Chromium-based browser or Firefox** | The player runs in your browser. The audio is Ogg Opus. |
 
 **Nothing else to install.** Python, numpy, Pillow and the built player are all inside `RadioPlayer.exe`. You don't need Python, Node.js or a virtual environment.
@@ -39,7 +39,7 @@ The extraction reads three files from the game folder and doesn't change them:
 ## Quick start
 
 1. **Download** `RadioPlayer.exe` from this repository's [Releases](../../releases) page.
-2. **Put it in a folder of its own** with about 5 GB free, for example `D:\Radio\`. The extracted audio goes into a `library` folder next to it.
+2. **Put it in a folder of its own** with about 6 GB free, for example `D:\Radio\`. The extracted audio goes into a `library` folder next to it.
 3. **Double-click it.** A console window opens with the player's address, and the player opens in your browser.
 4. **The first time,** the player shows that nothing is extracted yet:
    - Type your game folder (the one that holds `audio.rpf`) and choose **Extract**.
@@ -50,7 +50,7 @@ The extraction reads three files from the game folder and doesn't change them:
 
 **Later runs:** double-click the exe. Everything is already extracted, so the radio plays at once. The game folder is remembered in `radio.config.json` next to the exe.
 
-**After updating to a new version,** run the extraction once more so you get anything it adds, such as a newly decodable logo. Existing files are kept, so only what's new is written:
+**After updating to a new version,** run the extraction once more so you get anything it adds, such as a newly decodable logo. Existing files are kept, so only what's new is written. It also repairs The Vault's mix, which older versions exported with music in one ear and crowd noise in the other:
 
 ```powershell
 RadioPlayer.exe --extract --game "D:\Games\GTA VI"
@@ -111,7 +111,7 @@ The paths in the table are in the library folder.
 | 3 | Find every audio container | `audio.rpf` | `data/awc_index.json` |
 | 4 | Read every container: length, mono or stereo, song markers | `audio.rpf` | `data/catalog2.json` |
 | 5 | Group the containers into stations | `data/` | `data/defs.json` |
-| 6 | Export songs, DJ lines, idents and ads as Ogg Opus | `audio.rpf` | `stations/`, `shared/ads/`, `stations.json` |
+| 6 | Export songs, DJ lines, idents, ads and scheduled mixes as Ogg Opus | `audio.rpf` | `stations/` (including each station's `mixes/`), `shared/ads/`, `stations.json` |
 | 7 | Export the Weasel News bulletins | `audio.rpf` | `shared/news/` |
 | 8 | Read the station credits and the song titles | `data.rpf` | `data/credits_radio.json`, `track_titles.json` |
 | 9 | Export the station logos and podcast covers | `ttdb_ui.ttpf` | `logos/*.png` |
@@ -130,8 +130,8 @@ The paths in the table are in the library folder.
 
 **The selector** is the strip at the top:
 - **Radio / On Demand switch:**
-  - **Radio** has the music stations and the talk stations.
-  - **On Demand** has the standalone podcasts.
+  - **Radio** has the music stations, and the talk stations that have shows or idents.
+  - **On Demand** has the podcasts, and the talk archives that have neither shows nor idents.
 - **Under the strip:** each station's genre and hosts.
 
 **Keys:**
@@ -141,7 +141,7 @@ The paths in the table are in the library folder.
 | ← → or the mouse wheel | Move along the stations. A station tunes in once you stop on it. |
 | ↑ ↓ | Switch between Radio and On Demand. |
 | Enter or click | Tune in now. |
-| M | Radio off. |
+| M | Mute (radio off). |
 
 **Now playing** shows:
 - **What's on:** the item and its progress. On a song, the DJ talk-over windows are marked on the progress bar.
@@ -164,6 +164,10 @@ The paths in the table are in the library folder.
 | `build.ps1` | Builds `dist/RadioPlayer.exe`. |
 | `requirements.txt` | What the build needs: PyInstaller, numpy, Pillow. |
 | `.github/workflows/release.yml` | Builds the exe on GitHub and attaches it to releases. |
+| `.github/ISSUE_TEMPLATE/` | The issue forms: bug report, feature request and finding. |
+| `docs/` | `TECHNICAL.md` (how the formats and the radio work) and `ISSUES.md` (how to write an issue). |
+| `CONTRIBUTING.md` | How to set up, test and send a change. |
+| `LICENSE`, `THIRD_PARTY_NOTICES.md` | The MIT license, and the licenses of the code adapted from other projects. |
 
 **Created on your machine and ignored by git** (see `.gitignore`):
 - `library/`: the extracted audio, logos, scans and credits
@@ -181,7 +185,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 It does three things:
 1. **Builds the player** into `build/web/` (`npm ci`, then `ng build`).
 2. **Sets up the build tools** in `build/venv`: PyInstaller, numpy and Pillow from `requirements.txt`.
-3. **Packs everything into `dist/RadioPlayer.exe`** with PyInstaller: Python, the server, the extraction, the built player and `content/`.
+3. **Packs everything into `dist/RadioPlayer.exe`** with PyInstaller: Python, the server, the extraction, the built player, `content/`, `LICENSE` and `THIRD_PARTY_NOTICES.md`.
 
 Options: `-Python <path>` picks the Python to build with, and `-SkipPlayer` reuses `build/web/`.
 
@@ -221,7 +225,7 @@ From source, `library/` and `radio.config.json` are in the repository folder.
 ## Known gaps
 
 - **A few songs have no title.** The game's text table gives a title and artist for 843 track IDs, which covers almost every song. The tracks it doesn't name show their track number.
-- **Scheduled mixes run on a reconstructed timetable.** The game plays each station's mixes and DJ sets from a time schedule, which is in the encrypted metadata. The player gives each such station a slot every 6 hours, set by `mixSchedule` in `radio_rules.json`, and each slot plays the station's next mix.
+- **Scheduled mixes run on a reconstructed timetable.** The game plays each station's mixes and DJ sets at set times, but the timetable for them hasn't been decoded. The player gives each such station a slot every 6 hours, set by `mixSchedule` in `radio_rules.json`, and each slot plays the station's next mix. See [Scheduled mixes](docs/TECHNICAL.md#scheduled-mixes).
 
 ## License
 
