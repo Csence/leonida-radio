@@ -51,6 +51,7 @@ $hidden = Get-ChildItem $extract -Filter *.py | ForEach-Object { '--hidden-impor
   --distpath (Join-Path $root 'dist') --workpath (Join-Path $build 'pyinstaller') --specpath $build `
   --paths $server --paths $extract @hidden `
   --add-data "$web;web" --add-data "$content;content" `
+  --add-data "$(Join-Path $root 'LICENSE');." --add-data "$(Join-Path $root 'THIRD_PARTY_NOTICES.md');." `
   --exclude-module tkinter --log-level WARN `
   (Join-Path $server 'main.py')
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed' }

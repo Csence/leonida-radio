@@ -27,7 +27,7 @@ The extraction reads three files from the game folder and doesn't change them:
 | File in the game folder | Size | What's taken from it |
 |---|---|---|
 | `audio.rpf` | 28.5 GB | All radio audio: songs, DJ lines, idents, adverts, Weasel News, talk shows and podcasts |
-| `data.rpf` | 482 MB | The game credits, for each station's song list and hosts |
+| `data.rpf` | 482 MB | The game credits, for each station's song list and hosts, and the song titles |
 | `data/ttdb/ui/ttdb_ui.ttpf` | 845 MB | UI textures, for the station logos and podcast covers |
 
 **The game folder** is the folder that holds `audio.rpf`, next to `game_scarlett_master.exe`.
@@ -49,6 +49,12 @@ The extraction reads three files from the game folder and doesn't change them:
 5. **To stop the player,** close the console window. That also stops an extraction that's running; start the exe again and choose **Resume** to carry on.
 
 **Later runs:** double-click the exe. Everything is already extracted, so the radio plays at once. The game folder is remembered in `radio.config.json` next to the exe.
+
+**After updating to a new version,** run the extraction once more so you get anything it adds, such as a newly decodable logo. Existing files are kept, so only what's new is written:
+
+```powershell
+RadioPlayer.exe --extract --game "D:\Games\GTA VI"
+```
 
 **Options**, for a shortcut or the command line:
 
@@ -107,7 +113,7 @@ The paths in the table are in the library folder.
 | 5 | Group the containers into stations | `data/` | `data/defs.json` |
 | 6 | Export songs, DJ lines, idents and ads as Ogg Opus | `audio.rpf` | `stations/`, `shared/ads/`, `stations.json` |
 | 7 | Export the Weasel News bulletins | `audio.rpf` | `shared/news/` |
-| 8 | Read the station credits | `data.rpf` | `data/credits_radio.json` |
+| 8 | Read the station credits and the song titles | `data.rpf` | `data/credits_radio.json`, `track_titles.json` |
 | 9 | Export the station logos and podcast covers | `ttdb_ui.ttpf` | `logos/*.png` |
 | 10 | Join talk segments into podcast episodes | `stations/` | `podcasts/`, `podcasts.json` |
 
@@ -117,7 +123,7 @@ The paths in the table are in the library folder.
 - **No re-encoding.** The game stores its audio as Opus, so the packets are copied into standard Ogg Opus files. The audio is bit-for-bit the game's own.
 
 **Requirements.**
-- **Nothing is decrypted.** The archives' file tables are encrypted, but the audio, the credits and the texture pack aren't. They're read directly by their position.
+- **Nothing is decrypted.** The archives' file tables are encrypted, but the audio, the credits, the song titles and the texture pack aren't. They're read directly by their position.
 - **Dependencies:** the extraction needs only numpy and Pillow, both inside the exe. The server uses just the Python standard library.
 
 ## Using the player
@@ -154,7 +160,7 @@ The paths in the table are in the library folder.
 | `server/radio_server.py` | Local web server: serves the player and the extracted files, and runs the extraction (`/api/status`, `/api/extract`, `/api/progress`, `/api/cancel`). Listens on 127.0.0.1 only. |
 | `server/paths.py` | Where the player, the shipped content, the library and the settings are, in the exe and from source. |
 | `server/extract/` | The extraction: `extract_all.py` runs the steps; the other files read the game's formats and export them. See [docs/TECHNICAL.md](docs/TECHNICAL.md). |
-| `content/` | The player's own data, built into the exe: station names (`station_names.json`), genres and hosts (`station_info.json`), credits links (`station_credits.json`), confirmed song titles (`track_titles.json`), the podcast episode list (`podcasts.json`), the programming rules (`radio_rules.json`) and which logo goes with which station (`logos/logos.json`). |
+| `content/` | The player's own data, built into the exe: station names (`station_names.json`), genres and hosts (`station_info.json`), credits links (`station_credits.json`), song titles confirmed by ear (`track_titles.json`, used until the extraction has written the game's own), the podcast episode list (`podcasts.json`), the programming rules (`radio_rules.json`) and which logo goes with which station (`logos/logos.json`). |
 | `build.ps1` | Builds `dist/RadioPlayer.exe`. |
 | `requirements.txt` | What the build needs: PyInstaller, numpy, Pillow. |
 | `.github/workflows/release.yml` | Builds the exe on GitHub and attaches it to releases. |
@@ -214,13 +220,11 @@ From source, `library/` and `radio.config.json` are in the repository folder.
 
 ## Known gaps
 
-- **Song titles.** Most songs show their track number. The game's text tables are encrypted, so only titles confirmed by ear are listed (`track_titles.json`). Every station's full song list from the credits is shown in the now-playing panel.
-- **Worldwide FM is identified by position and count, not by ear.** Folder `st_26c415000` (39 tracks, no DJ) is taken to be Worldwide FM. It sits after WKTT in the archive's alphabetical order, it has nearly the same number of songs as Worldwide FM's 41 credits, and it's the only station on the official host chart without a folder. Its tracks are mostly instrumental, so the lyrics couldn't confirm it.
-- **Missing logo.** The Vault has no logo, so it gets a generated tile. Its logo is in a texture that can't be decoded (see below).
+- **A few songs have no title.** The game's text table gives a title and artist for 843 track IDs, which covers almost every song. The tracks it doesn't name show their track number.
 - **Scheduled mixes run on a reconstructed timetable.** The game plays each station's mixes and DJ sets from a time schedule, which is in the encrypted metadata. The player gives each such station a slot every 6 hours, set by `mixSchedule` in `radio_rules.json`, and each slot plays the station's next mix.
-  - The Sniper of La Perle's cover is texture 464 in `ttdb_ui.ttpf`. It was found by matching a screenshot against every texture with `research/tools/find_logo.py`.
-  - The Vault's logo isn't in any texture that can be decoded. About 2,350 UI textures sit in chunks with codecs `0x04`/`0x1c`/`0x10`, likely Xbox BCPack, which has no public decoder, and it's presumably one of those.
 
 ## License
 
 The code in this repository is released under the [MIT License](LICENSE). It covers only the code here, not any game content: the audio, logos and text you extract belong to their owners.
+
+**Third-party code.** The BCPack decoder (`server/extract/bcpack.py` and its two table files) is adapted from [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs) by Ahmet Dedeler, which uses rANS tables and decoder logic from Microsoft's [silicon-rans](https://github.com/microsoft/silicon-rans). Both are MIT-licensed. Their license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

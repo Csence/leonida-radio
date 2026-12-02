@@ -6,7 +6,8 @@ Usage (from source; the exe takes the same arguments after --extract):
   python server/main.py --extract --check-game <game folder>  report which game files are found
 
 Reads three files from the game folder (see GAME_FILES) and writes into the library folder:
-  stations/, shared/, podcasts/, logos/*.png, stations.json, podcasts.json, data/credits_radio.json
+  stations/, shared/, podcasts/, logos/*.png, stations.json, podcasts.json, track_titles.json,
+  data/credits_radio.json
 plus cached scans in data/ so a re-run only redoes what's missing. The hand-made files that ship with
 the player (station names, the podcast list, the logo index) are read from the content folder.
 
@@ -33,7 +34,7 @@ GAME_FILES = [
     {'path': 'audio.rpf', 'size': 28543454672,
      'what': 'Radio audio: songs, DJ lines, idents, adverts, news and talk shows'},
     {'path': 'data.rpf', 'size': 481544304,
-     'what': 'Game credits: each station\'s song list and hosts'},
+     'what': 'Game credits and text: each station\'s song list and hosts, and the song titles'},
     {'path': 'data/ttdb/ui/ttdb_ui.ttpf', 'size': 845115648,
      'what': 'UI textures: station logos and podcast covers'},
 ]
@@ -89,8 +90,9 @@ def check_library(root, content):
     """Is everything the player needs already extracted? Lists what's missing.
 
     Required: stations.json covering every station in station_names.json, every audio file it lists,
-    the podcast episode files and data/credits_radio.json. Logos are optional (the player draws a
-    tile without one), so a missing logo is reported but doesn't make the library incomplete.
+    the podcast episode files and data/credits_radio.json. Logos and track_titles.json are optional
+    (the player draws a tile without a logo, and shows track numbers without titles), so they're
+    reported when missing but don't make the library incomplete.
     """
     missing, optional_missing, total = [], [], 0
 
@@ -131,6 +133,7 @@ def check_library(root, content):
         for ep in show['episodes']:
             need(ep.get('file') or f"podcasts/{show['id']}/{ep['id']}.opus")
     need('data/credits_radio.json')
+    need('track_titles.json', required=False)
     for rel in _load(os.path.join(content, 'logos', 'logos.json'), {}).values():
         need(rel, required=False)
 
@@ -155,7 +158,7 @@ STEPS = [
     ('defs', 'Grouping containers into stations', 1),
     ('stations', 'Exporting songs, DJ lines, idents and ads', 18),
     ('news', 'Exporting the news bulletins', 1),
-    ('credits', 'Reading the station credits from data.rpf', 1),
+    ('credits', 'Reading the station credits and song titles from data.rpf', 1),
     ('logos', 'Exporting station logos', 1),
     ('podcasts', 'Joining podcast episodes', 3),
 ]
@@ -350,18 +353,34 @@ def run(game, out, content, as_json=False, ignore_version=False):
     export_pool.main(audio, NEWS_POOL[0], NEWS_POOL[1], 'news', out, progress=rep.update, cat_list=cat_list)
     del cat, cat_list
 
-    # 8. credits
+    # 8. credits and song titles
     rep.start(7)
-    if os.path.isfile(paths['credits']):
+    titles_path = os.path.join(out, 'track_titles.json')
+    if os.path.isfile(paths['credits']) and os.path.isfile(titles_path):
         rep.skip('Already extracted')
     else:
-        credits = find_credits(os.path.join(game, 'data.rpf'), rep.update)
+        data_rpf = os.path.join(game, 'data.rpf')
+        if not os.path.isfile(paths['credits']):
+            credits = find_credits(data_rpf, rep.update)
 
-        def write_credits(tmp):
-            with open(tmp, 'w', encoding='utf-8') as f:
-                json.dump(credits, f, indent=1, ensure_ascii=False)
-        _atomic(paths['credits'], write_credits)
-        rep.update(1, f'{len(credits)} stations in the credits', force=True)
+            def write_credits(tmp):
+                with open(tmp, 'w', encoding='utf-8') as f:
+                    json.dump(credits, f, indent=1, ensure_ascii=False)
+            _atomic(paths['credits'], write_credits)
+            rep.update(0.5, f'{len(credits)} stations in the credits', force=True)
+        if not os.path.isfile(titles_path):
+            import parse_titles
+            found = parse_titles.find_titles(data_rpf, rep.update)
+            if found:
+                def write_titles(tmp):
+                    with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+                        json.dump(found, f, indent=1, ensure_ascii=False)
+                _atomic(titles_path, write_titles)
+                rep.update(1, f'{len(found)} song titles', force=True)
+            else:
+                # Optional: without it the player shows track numbers (and the shipped by-ear titles).
+                print('song titles not found in data.rpf')
+                rep.update(1, 'Song titles not found', force=True)
 
     # 9. logos (content/logos/logos.json says which; only the images are written)
     rep.start(8)

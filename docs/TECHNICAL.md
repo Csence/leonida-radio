@@ -50,6 +50,7 @@ All in the library folder (`library\` next to `RadioPlayer.exe`).
 | `podcasts/<show>/<episode>.opus` | Talk-show episodes, joined from their segments |
 | `logos/` | Station logos and podcast covers from the game's UI textures |
 | `stations.json` | Manifest the player reads: song markers, clip lists, shared pools, source offsets |
+| `track_titles.json` | Title and artist of each track ID, from the game's text table in `data.rpf` |
 
 ## How the game schedules radio
 
@@ -133,7 +134,14 @@ Talk stations use `talkProgramme()`. A station with known shows rotates through 
   - **Parsing:** `server/extract/parse_credits.py` parses it from the game's credits file.
   - **Where that file is:** file *data* in RPF9 archives is raw DEFLATE, and the credits are stored unencrypted, so they're inflated straight out of `data.rpf` at their offset, file table or not.
 - **`station_credits.json`:** links each folder to its credits section. The now-playing panel shows the station's song list.
-- **`track_titles.json`:** track ID → title/artist where confirmed by matching the sung lyrics against the credits. The player shows these in place of the track number.
+- **`track_titles.json`** (extracted): track ID → title and artist, from the game's own text table. The player shows these in place of the track number.
+  - **Parsing:** `server/extract/parse_titles.py` reads it. The format is in its docstring.
+  - **Where it is:** the game's text tables are PRD0 resources stored as zlib pages in `data.rpf`, each with a 2-byte zlib header, at any offset. Carving only raw DEFLATE at 16-byte steps misses them, which is why they were taken to be encrypted.
+  - **Layout:** the radio table is a hash-map page (at file offset `0x1c1c010`) followed by a pool of strings. Its keys are joaat hashes of `<track id>S` (the title) and `<track id>A` (the artist).
+  - **Languages:** the table appears once per language, and the first copy is English. For another game build, the reader scans for the first table that names at least 500 tracks.
+  - **Coverage:** it names 843 track IDs, including talk show segments and Drunk Kings episodes.
+  - **Checks:** it agrees with all three titles that had been confirmed by ear. Its titles also place folder `st_26c415000` as Worldwide FM: 37 of its 38 titled songs are in Worldwide FM's credits and in no other station's.
+  - **Shipped fallback:** the shipped `content/track_titles.json` (the by-ear titles) is used only until the extraction has written the library's copy.
 - **`station_info.json`:** each station's genre and hosts, keyed by folder.
 
 ## Podcasts
@@ -150,28 +158,34 @@ The talk segments are joined into whole episodes.
 
 **Shows:**
 - **The Wipe:** Ask Dr. Nita (4 episodes), She Got Assets (4), El Otro Lado (2).
-- **WKTT Talk Radio:** The Richard Bastian Show (2, plus short calls), Hit the Bricks (1).
+- **WKTT Talk Radio:** The Richard Bastion Show (2, plus short calls), Hit the Bricks (1).
 - **Standalone podcasts:** Drunk Kings (5), Final Act (4), Safe Trap (3), Fuck, Marry, Murder (4), and an untitled Vice City history podcast (2).
 
-**Order within an episode:** parts are joined in archive order, and where the transcripts show "let's go to commercial" followed by "welcome back", that order is confirmed. The middle parts of El Otro Lado episode 1 and Richard Bastian episode 1 aren't fully checked.
+**Order within an episode:** parts are joined in archive order, and where the transcripts show "let's go to commercial" followed by "welcome back", that order is confirmed. The middle parts of El Otro Lado episode 1 and Richard Bastion episode 1 aren't fully checked.
 
 ## Station logos
 
 `server/extract/export_logos.py` exports the logos from the UI texture pack `data/ttdb/ui/ttdb_ui.ttpf`.
 - **What it writes:** 256×256 station logos, podcast covers in `logos/podcasts/`, and in `logos/extra/` logos for stations that have no folder yet.
-- **How they were found:** by eye, from contact sheets of every decodable texture. The texture numbers are in `export_logos.py`.
+- **How they were found:** by eye, from contact sheets of every decodable texture. The Sniper of La Perle's cover (texture 639) and The Vault's logo (texture 4381) were found by matching a screenshot against every texture with `research/tools/find_logo.py`. The texture numbers are in `export_logos.py`.
 
 To browse the textures yourself:
 
 ```powershell
-python -I tools\ttdb_textures.py <game>\data\ttdb\ui\ttdb_ui.ttpf sheet <outdir> --min 256
+python -I server\extract\ttdb_textures.py <game>\data\ttdb\ui\ttdb_ui.ttpf sheet <outdir> --min 256
 ```
 
 **The pack format (`RDS5`):** the whole layout is in the docstring of `server/extract/ttdb_textures.py`.
 - **Not encrypted.** A chunk table points at compressed chunks, each with a codec tag.
-- **Decodable:** about two thirds of the chunks are zlib.
-- **Not decodable yet:** the rest use codecs tagged `0x04`, `0x1c` and `0x10`, probably Xbox BCPack. Most 512×512 images are in these chunks.
-- **Texture descriptors** give the size, the format (BC1, BC3 or BC7) and the offset in the unpacked data.
+- **zlib chunks** (`0x20`) are about two thirds of the UI pack, and hold almost every logo.
+- **BCPack chunks** hold the rest. BCPack is the Xbox Series texture compression, an rANS entropy coder over BC blocks, with one codec per format: `0x04` BC1, `0x0C` BC3, `0x10` BC4, `0x14` BC5, `0x1C` BC7.
+  - `server/extract/bcpack.py` decodes BC7, adapted from [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs). It matches bcpack-rs byte for byte on all 915 BC7 chunks of the UI pack.
+  - The Vault's logo is the only logo that needs it. The other BCPack codecs aren't handled, and textures in them are skipped.
+- **The texture index (`ETPF`)** starts at the offset in the header, `u32 @ 0x10` × 256. Each texture has a descriptor (size, format: BC1, BC3 or BC7, and offset in the unpacked data) and an 8-byte name hash. Texture numbers are positions in this index.
+  - Before December 2026 the reader started 175 entries into the index, so older notes number textures 175 lower.
+- **Chunk and texture offsets** are 4 KB pages. A chunk entry's page number is split: its low 2 bits are bits 30–31 of the first word.
+  - Read this way, the reader matches the earlier one exactly on 3,750 of the 3,754 textures both could decode.
+  - The two disagree on the other 4, none of them a logo, so the offset rule isn't fully understood for every texture.
 - **Blocks are swizzled.** The bit pattern depends on the texture size. Patterns are worked out for 128, 256 and 512 squares; other sizes fall back to 4 KB tiles in row-major order.
 
 ## Research
@@ -183,6 +197,7 @@ Two tools in `server/extract/` are useful for looking around beyond what the pla
 | Tool | What it does |
 |---|---|
 | `server/extract/ttdb_textures.py` | Contact sheets and single textures from a TTDB pack |
+| `server/extract/bcpack.py` | Decodes one BCPack BC7 chunk to BC7 blocks |
 | `server/extract/catalog.py` | An older, streams-only version of the catalog (its joaat and marker helpers are still used) |
 
 ## Open questions

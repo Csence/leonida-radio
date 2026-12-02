@@ -1,23 +1,29 @@
 """Read textures out of a TTDB texture pack (data/ttdb/*/*.ttpf, magic RDS5).
 
-Layout, as worked out from ttdb_ui.ttpf:
+Layout, as worked out from ttdb_ui.ttpf (the chunk table and index fields as read by bcpack-rs,
+https://github.com/Ahmet-Dedeler/bcpack-rs):
 
   0x00  'RDS5'
-  0x04  u32 chunk count N
+  0x04  u32 entry count N (N - 1 chunks; the last entry only ends the table)
   0x08  u32 total unpacked size
-  0x18  N x 8-byte chunk entries:
-          u32 a: bits 0-23  packed offset / 256
-                 bits 24-29 codec: 0x20 = zlib; 0x04 / 0x1c / 0x10 = other (not handled; likely BCPack)
-          u32 b: bits 0-17  unpacked offset / 16 KB
-  0x18000  16-byte texture descriptors, until the first one that doesn't parse:
-          u32 w0: bits 0-13 width-1, bits 14-27 height-1
+  0x10  u32 offset of the ETPF texture index / 256
+  0x18  N x 8-byte chunk entries (u32 a, u32 b):
+          packed offset   (a & 0x3FFFFFF) * 256; the chunk runs to the next entry's offset
+          codec           (a >> 24) & 0x3C: 0x20 zlib, 0x00 stored, 0x1C BCPack BC7,
+                          0x04 / 0x0C / 0x10 / 0x14 BCPack BC1 / BC3 / BC4 / BC5 (not handled)
+          unpacked offset ((a >> 30) | (b & 0xFFFFF) << 2) * 4 KB; b >> 20 is trailing zero padding
+  ETPF  'ETPF', u32 texture count at +8, then 16-byte texture descriptors, then an 8-byte hash each:
+          u32 w0: bits 0-13 width-1, bits 14-27 height-1, bits 28-31 mip count-1
           u32 w1: format (low 12 bits: 0x238/0x239 = BC1, 0x268/0x269 = BC3, 0x310/0x311/0x319 = BC7)
-          u32 w2: bits 2-19 unpacked offset / 16 KB (as a 4 KB page number); bits 0-1 unknown
-          u32 w3: 0
+          u32 w2: bits 0-20 unpacked offset / 4 KB
 
-Texture data is unpacked as one address space. Single mip level. BCn blocks are stored in 4 KB tiles
+Texture data is unpacked as one address space; only mip 0 is read. BCn blocks are stored in 4 KB tiles
 (block-index bits, LSB first: y y x x y x y x for 16-byte blocks, x y y x x y x y x for 8-byte
 blocks), and the tiles are laid out row-major.
+
+Texture numbers are positions in the ETPF index. (Before December 2026 this reader started 175
+entries into the index, so older notes number textures 175 lower.) BCPack is the Xbox Series texture
+compression; bcpack.py decodes its BC7 chunks, the other BCPack codecs read as not decodable.
 
 Usage:
   python -I ttdb_textures.py <pack.ttpf> sheet <outdir> [--min 256]   contact sheets of every decodable texture
@@ -74,48 +80,71 @@ WHOLE = {
 }
 
 
+CODEC_STORED, CODEC_ZLIB, CODEC_BCPACK_BC7 = 0x00, 0x20, 0x1C
+
+
 class Pack:
     def __init__(self, path):
         self.f = open(path, 'rb')
-        hdr = self.f.read(0x18000)
-        magic, n = struct.unpack_from('<4sI', hdr, 0)
+        head = self.f.read(0x18)
+        magic, n = struct.unpack_from('<4sI', head, 0)
         assert magic == b'RDS5', magic
-        self.chunks = [struct.unpack_from('<II', hdr, 0x18 + i * 8) for i in range(n)]
-        self.cstart = [(b & 0x3FFFF) * 16384 for a, b in self.chunks]
+        etpf = struct.unpack_from('<I', head, 0x10)[0] * 256
+        table = self.f.read(n * 8)
+        ent = [struct.unpack_from('<II', table, i * 8) for i in range(n)]
+        # chunk: (packed offset, packed length incl. padding, codec, unpacked offset, unpacked length)
+        self.chunks = []
+        for (a, b), (a2, b2) in zip(ent, ent[1:]):
+            off, end = (a & 0x3FFFFFF) * 256, (a2 & 0x3FFFFFF) * 256
+            v, v2 = ((a >> 30) | (b & 0xFFFFF) << 2) * 4096, ((a2 >> 30) | (b2 & 0xFFFFF) << 2) * 4096
+            self.chunks.append((off, end - off, (a >> 24) & 0x3C, v, v2 - v))
+        self.cstart = [c[3] for c in self.chunks]
         self.cache = {}
+        self.f.seek(etpf)
+        magic, _, count = struct.unpack('<4sII', self.f.read(12))
+        assert magic == b'ETPF', magic
+        self.f.seek(etpf + 16)
+        desc = self.f.read(16 * count)
         self.textures = []
-        self.f.seek(0x18000)
-        i = 0
-        while True:
-            w0, w1, w2, w3 = struct.unpack('<IIII', self.f.read(16))
-            fmt = w1 & 0xFFF
-            if w3 or fmt not in BC1 | BC3 | BC7 | {0x208, 0x209, 0x280, 0x281}:
-                break
-            self.textures.append(dict(i=i, w=(w0 & 0x3FFF) + 1, h=((w0 >> 14) & 0x3FFF) + 1, fmt=fmt, page=w2 & 0xFFFFC, lo=w2 & 3))
-            i += 1
+        for i in range(count):
+            w0, w1, w2, _ = struct.unpack_from('<IIII', desc, 16 * i)
+            self.textures.append(dict(i=i, w=(w0 & 0x3FFF) + 1, h=((w0 >> 14) & 0x3FFF) + 1, fmt=w1 & 0xFFF,
+                                      start=(w2 & 0x1FFFFF) * 4096))
 
     def _chunk(self, i):
+        """Unpacked bytes of chunk i, or None if its codec isn't handled or it doesn't decode."""
         if i in self.cache:
             return self.cache[i]
-        a, b = self.chunks[i]
-        codec = (a >> 24) & 0x3F
-        off = (a & 0xFFFFFF) * 256
-        end = (self.chunks[i + 1][0] & 0xFFFFFF) * 256 if i + 1 < len(self.chunks) and self.chunks[i + 1][0] else off + (4 << 20)
+        off, size, codec, _, vlen = self.chunks[i]
         out = None
-        if codec == 0x20:
+        if codec in (CODEC_ZLIB, CODEC_STORED, CODEC_BCPACK_BC7):
             self.f.seek(off)
-            out = zlib.decompressobj(15).decompress(self.f.read(end - off))
+            data = self.f.read(size)
+            if codec == CODEC_ZLIB:
+                out = zlib.decompressobj(15).decompress(data)
+            elif codec == CODEC_STORED:
+                out = data[:vlen]
+            else:
+                import bcpack  # only loaded when a BCPack chunk is needed
+                try:
+                    out = bcpack.decode_bc7(data, vlen)
+                except bcpack.BCPackError as e:
+                    print(f'chunk {i}: BCPack BC7 not decodable ({e})')
+            if out is not None:
+                out = out[:vlen].ljust(vlen, b'\0')
         if len(self.cache) > 64:
             self.cache.clear()
         self.cache[i] = out
         return out
 
     def raw(self, t, n):
-        u = t['page'] * 4096
+        u = t['start']
         i = bisect.bisect_right(self.cstart, u) - 1
         pos = u - self.cstart[i]
         out = b''
         while len(out) < pos + n:
+            if i >= len(self.chunks):
+                return None
             c = self._chunk(i)
             if c is None:
                 return None

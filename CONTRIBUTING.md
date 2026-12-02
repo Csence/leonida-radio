@@ -108,6 +108,10 @@ GitHub Actions also builds the exe on every pull request. The build must pass, a
 
 Releases are made by the maintainer. Pushing a version tag like `v1.2.0` makes the GitHub workflow build `RadioPlayer.exe` and attach it to the release.
 
+## License
+
+By contributing, you agree that your contributions are released under the [MIT License](LICENSE), like the rest of the code in this repository.
+
 ## A note on the project
 
 This is an unofficial fan project, not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. All game content belongs to its owners.
