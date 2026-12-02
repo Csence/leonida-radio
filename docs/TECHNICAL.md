@@ -189,6 +189,6 @@ Two tools in `server/extract/` are useful for looking around beyond what the pla
 
 - **`dj_general`** lines aren't sub-categorised: time of day, generic chatter, weather and so on.
 - **Weather and music beds.** No weather pool was found; weather seems to live inside the stations' own DJ clips. Some speechless pools may be the beds that play under DJ banter, but that isn't confirmed.
-- **Talk station structure is partly guessed.** The Wipe and WKTT are archives of segments that share only 2–3 track IDs, grouped into episodes by transcript. Long-form mixes (40–120 minute single tracks) play in order with no DJ talkover.
+- **Talk station structure is partly guessed.** The Wipe and WKTT are archives of segments that share only 2–3 track IDs, grouped into episodes by transcript. The long single-track mixes all belong to stations (see Scheduled mixes in the research notes) and play in scheduled slots.
 - **Coverage.** 904 of the 910 tracks that carry a track ID are exported. The other 6 are exact duplicates (same ID and length). Songs without `dj` markers play with no talkover.
 - **Classification by shape.** Clips other than the named DJ lines were sorted by mono/stereo and length, and haven't been checked by ear.

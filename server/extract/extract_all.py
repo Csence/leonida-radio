@@ -119,6 +119,9 @@ def check_library(root, content):
             for clips in st['clips'].values():
                 for c in clips:
                     need(c['file'])
+            for mx in st.get('mixes', []):
+                for p in mx['parts']:
+                    need(p['file'])
         for clips in manifest.get('shared', {}).values():
             for c in clips:
                 need(c['file'])

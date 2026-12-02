@@ -125,7 +125,7 @@ The paths in the table are in the library folder.
 **The selector** is the strip at the top:
 - **Radio / On Demand switch:**
   - **Radio** has the music stations and the talk stations.
-  - **On Demand** has the standalone podcasts and long-form mixes.
+  - **On Demand** has the standalone podcasts.
 - **Under the strip:** each station's genre and hosts.
 
 **Keys:**
@@ -216,6 +216,7 @@ From source, `library/` and `radio.config.json` are in the repository folder.
 
 - **Song titles.** Most songs show their track number. The game's text tables are encrypted, so only titles confirmed by ear are listed (`track_titles.json`). Every station's full song list from the credits is shown in the now-playing panel.
 - **Worldwide FM is identified by position and count, not by ear.** Folder `st_26c415000` (39 tracks, no DJ) is taken to be Worldwide FM. It sits after WKTT in the archive's alphabetical order, it has nearly the same number of songs as Worldwide FM's 41 credits, and it's the only station on the official host chart without a folder. Its tracks are mostly instrumental, so the lyrics couldn't confirm it.
-- **Missing logos.** The Vault and Long-form mixes have no logo, so they get a generated tile. The Vault's logo is in a texture that can't be decoded (see below).
+- **Missing logo.** The Vault has no logo, so it gets a generated tile. Its logo is in a texture that can't be decoded (see below).
+- **Scheduled mixes run on a reconstructed timetable.** The game plays each station's mixes and DJ sets from a time schedule, which is in the encrypted metadata. The player gives each such station a slot every 6 hours, set by `mixSchedule` in `radio_rules.json`, and each slot plays the station's next mix.
   - The Sniper of La Perle's cover is texture 464 in `ttdb_ui.ttpf`. It was found by matching a screenshot against every texture with `research/tools/find_logo.py`.
   - The Vault's logo isn't in any texture that can be decoded. About 2,350 UI textures sit in chunks with codecs `0x04`/`0x1c`/`0x10`, likely Xbox BCPack, which has no public decoder, and it's presumably one of those.

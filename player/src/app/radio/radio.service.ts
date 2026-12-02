@@ -638,7 +638,41 @@ export class RadioService {
       count = 0,
       prev: Category = 'MUSIC',
       inBreak = 0;
+    // Scheduled mixes: like the game's station schedule (0x14245e740), a due slot plays ahead of the
+    // normal rotation. Slots repeat every `everyHours`; each one plays the station's next mix.
+    const mixes = st.mixes ?? [];
+    const every = (R.mixSchedule?.everyHours ?? 3) * 3600;
+    let nextMix = (R.mixSchedule?.firstAfterMinutes ?? 40) * 60 + r() * every;
+    let mixIdx = 0;
     while (true) {
+      if (mixes.length && clock >= nextMix) {
+        const mx = mixes[mixIdx++ % mixes.length];
+        for (const [k, p] of mx.parts.entries()) {
+          const part: Item = {
+            type: 'part',
+            k,
+            n: mx.parts.length,
+            start: 0,
+            end: p.dur,
+            show: { id: st.slug, name: 'Scheduled mix', host: st.name, station: st.name, episodes: [] },
+            ep: { id: `mix${mixIdx}-${k}`, title: mx.title, segments: [], file: p.file } as unknown as Episode,
+          };
+          yield part;
+          clock += p.dur;
+          count++;
+        }
+        nextMix += every;
+        if (avail('IDENT')) {
+          const id: Item = { type: 'ident', clip: nextOf('IDENT') as Clip };
+          yield id;
+          clock += durOf(id);
+          count++;
+          last['IDENT'] = { t: clock, n: count };
+        }
+        prev = 'IDENT';
+        inBreak = 0;
+        continue;
+      }
       const row = R.transitions[prev] ?? R.transitions.MUSIC ?? [];
       const opts: [Category, number][] = [];
       for (const o of row) {

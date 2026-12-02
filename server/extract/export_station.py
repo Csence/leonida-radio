@@ -54,10 +54,12 @@ def main(rpf, cat_path, def_path, out_dir, *slugs, progress=None, cat=None):
     f = open(rpf, 'rb')
     man_path = os.path.join(out_dir, 'stations.json')
     manifest = json.load(open(man_path)) if os.path.exists(man_path) else {'stations': [], 'shared': {}}
-    done = {s['slug']: s for s in manifest['stations']}
+    known = {d['slug'] for d in defs['stations']}
+    done = {s['slug']: s for s in manifest['stations'] if s['slug'] in known}   # drop stations the grouping no longer has
     todo = [st for st in defs['stations'] if not slugs or st['slug'] in slugs]
 
-    total = sum(len(st['songs']) + sum(len(v) for v in st['clips'].values()) for st in todo)
+    total = sum(len(st['songs']) + sum(len(v) for v in st['clips'].values())
+                + sum(len(m['parts']) for m in st.get('mixes', [])) for st in todo)
     # Always walk the ad pool: files that exist are skipped, missing ones are written again.
     need_ads = not slugs or 'ad' not in manifest.get('shared', {})
     if need_ads:
@@ -79,18 +81,34 @@ def main(rpf, cat_path, def_path, out_dir, *slugs, progress=None, cat=None):
         songs = []
         for off in st['songs']:
             c = cat[off]
-            name = f"track_{int(c['trackid'])}_{off:x}"
+            tid = int(c['trackid']) if c.get('trackid') is not None else 0
+            name = f"track_{tid}_{off:x}" if tid else f"stream_{off:x}"   # a few songs carry no track ID
             rel = f'{base}/songs/{name}.opus'
             export_stream(f, off, os.path.join(out_dir, rel))
             dj = {m[1]: m[2] / 48000 for m in c['markers'] if m[0] == 'dj'}
             energy = [[round(m[2] / 48000, 2), m[0]] for m in c['markers'] if m[0] in ('low', 'medium', 'high')]
-            songs.append(dict(file=rel, trackid=int(c['trackid']), dur=c['dur'],
+            songs.append(dict(file=rel, trackid=tid, dur=c['dur'],
                               intro=[round(dj.get('intro_start', 0), 2), round(dj.get('intro_end', 0), 2)],
                               outro=[round(dj.get('outro_start', c['dur']), 2), round(dj.get('outro_end', c['dur']), 2)],
                               energy=energy, src=hex(off)))
             tick(rel)
         clips = {k: export_clips(f, cat, v, f'{base}/{k}', k, out_dir, tick) for k, v in st['clips'].items()}
+        # Long mixes and shows the station plays at scheduled times (see build_defs.MIXES)
+        mixes = []
+        for mx in st.get('mixes', []):
+            parts = []
+            for off in mx['parts']:
+                c = cat[off]
+                tid = int(c['trackid']) if c.get('trackid') is not None else 0
+                rel = f"{base}/mixes/mix_{tid}_{off:x}.opus" if tid else f"{base}/mixes/mix_{off:x}.opus"
+                os.makedirs(os.path.join(out_dir, base, 'mixes'), exist_ok=True)
+                export_stream(f, off, os.path.join(out_dir, rel))
+                parts.append(dict(file=rel, trackid=tid, dur=c['dur'], src=hex(off)))
+                tick(rel)
+            mixes.append(dict(title=mx['title'], dur=round(sum(p['dur'] for p in parts), 2), parts=parts))
         done[st['slug']] = dict(name=st['name'], slug=st['slug'], mode=st.get('mode', 'music'), archive=st['archive'], songs=songs, clips=clips)
+        if mixes:
+            done[st['slug']]['mixes'] = mixes
         order = {s['slug']: i for i, s in enumerate(defs['stations'])}
         manifest['stations'] = sorted(done.values(), key=lambda s: order.get(s['slug'], 999))
         json.dump(manifest, open(man_path + '.part', 'w'), indent=1)

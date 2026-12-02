@@ -16,6 +16,10 @@
   "noAdverts": [
     "st_150349000"
   ],
+  "mixSchedule": {
+    "everyHours": 6,
+    "firstAfterMinutes": 40
+  },
   "transitions": {
     "MUSIC": [
       {

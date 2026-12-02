@@ -730,64 +730,42 @@
      "id": "ep1",
      "title": "Episode 1",
      "segments": [
-      "stations/st_1d154c000/songs/track_14002_1d79f8000.opus"
-     ],
-     "file": "podcasts/fuck-marry-murder/ep1.opus",
-     "dur": 735.02,
-     "chapters": [
-      {
-       "part": 1,
-       "start": 0.0,
-       "src": "stations/st_1d154c000/songs/track_14002_1d79f8000.opus"
-      }
+      "stations/st_1d154c000/songs/stream_1d6f0c000.opus"
      ]
     },
     {
      "id": "ep2",
      "title": "Episode 2",
      "segments": [
-      "stations/st_1d154c000/songs/track_14003_1d8608000.opus"
-     ],
-     "file": "podcasts/fuck-marry-murder/ep2.opus",
-     "dur": 640.22,
-     "chapters": [
-      {
-       "part": 1,
-       "start": 0.0,
-       "src": "stations/st_1d154c000/songs/track_14003_1d8608000.opus"
-      }
+      "stations/st_1d154c000/songs/track_14002_1d79f8000.opus"
      ]
     },
     {
      "id": "ep3",
      "title": "Episode 3",
      "segments": [
-      "stations/st_1d154c000/songs/track_14005_1d9ac4000.opus"
-     ],
-     "file": "podcasts/fuck-marry-murder/ep3.opus",
-     "dur": 642.4,
-     "chapters": [
-      {
-       "part": 1,
-       "start": 0.0,
-       "src": "stations/st_1d154c000/songs/track_14005_1d9ac4000.opus"
-      }
+      "stations/st_1d154c000/songs/track_14003_1d8608000.opus"
      ]
     },
     {
      "id": "ep4",
      "title": "Episode 4",
      "segments": [
+      "stations/st_1d154c000/songs/stream_1d908a000.opus"
+     ]
+    },
+    {
+     "id": "ep5",
+     "title": "Episode 5",
+     "segments": [
+      "stations/st_1d154c000/songs/track_14005_1d9ac4000.opus"
+     ]
+    },
+    {
+     "id": "ep6",
+     "title": "Episode 6",
+     "segments": [
       "stations/st_1d154c000/songs/track_14006_1da54f000.opus"
-     ],
-     "file": "podcasts/fuck-marry-murder/ep4.opus",
-     "dur": 631.26,
-     "chapters": [
-      {
-       "part": 1,
-       "start": 0.0,
-       "src": "stations/st_1d154c000/songs/track_14006_1da54f000.opus"
-      }
      ]
     }
    ]

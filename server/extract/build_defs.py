@@ -31,6 +31,38 @@ OWN_STATION = {0x1eb2fe000}   # Radio On-U; the 5-song archive 0x1eeb58000 after
 # Simulation, My Computer, Personal, Different Side, Baby...) are heard in it in credits order.
 MIX_STATION = {0x150349000}   # The Vault
 
+# Streams with no track ID (or in the long-form pile) that belong to a station. Each was identified by
+# ear (research/tools transcripts); the evidence is noted. Offsets are container offsets in audio.rpf.
+EXTRA_SONGS = {
+    0x271631000: 'st_26c415000',  # Worldwide FM: an 8-min song in its own archive
+    0x1ed4cc000: 'st_1eb2fe000',  # Radio On-U: two reggae tracks in its own archive, just over clip length
+    0x1ed83b000: 'st_1eb2fe000',
+    0x1d6f0c000: 'st_1d154c000',  # Fuck, Marry, Murder episode 14001 (opens with the show's intro)
+    0x1d908a000: 'st_1d154c000',  # Fuck, Marry, Murder episode 14004
+}
+EXTRA_CLIPS = {
+    0x164cf1000: ('st_160805000', 'dj_solo'),  # Emotion 98.3: Doug Van Dyke reads listener letters
+    0x165b06000: ('st_160805000', 'dj_solo'),
+}
+# Long mixes and DJ sets a station plays at scheduled times, in play order. Each part is one stream.
+MIXES = {
+    'st_26c415000': [  # "You listen to Vice City's Worldwide FM, I'm Gilles Peterson"
+        dict(title='Gilles Peterson mix', parts=[0x264d72000])],
+    'st_1eb2fe000': [  # "...a reggae mix, that's our perfect recipe here on Radio On-U"
+        dict(title='Radio On-U reggae mix', parts=[0x1e81b1000])],
+    'st_18a5f8000': [  # "I'm in this ... with Michael Brun, we in a mix"; track ID 2409 is in the station's 24xx range
+        dict(title='Michael Brun mix', parts=[0x187ed1000])],
+    'st_235918000': [
+        # DJ Stevie J live set ("...we invite Stevie... easy, Stevie"); VCRR's idents name him its DJ.
+        # Four parts in one archive: set, crowd, set, set.
+        dict(title='DJ Stevie J live set', parts=[0x132fbb000, 0x1364c0000, 0x136b58000, 0x13a763000]),
+        # Bodega the DJ: 100-min mix of his credited songs (Rake It Up, Outside, GASS...) plus his
+        # "Ooh, bodega!" drops. Not named on air; credited next to DJ Stevie J, so placed on VCRR.
+        dict(title='Bodega the DJ mix', parts=[0x1327ce000, 0x132a38000, 0x12c3ac000]),
+    ],
+}
+MIX_OFFS = {o for v in MIXES.values() for m in v for o in m['parts']}
+
 
 def has_dj(c):
     return any(m[0] == 'dj' for m in c['markers'])
@@ -40,6 +72,7 @@ def main(cat_path, nested_path, out_path, cat=None):
     nested = sorted(json.load(open(nested_path)))
     cat = sorted(cat if cat is not None else json.load(open(cat_path)), key=lambda c: c['off'])
     offs = [c['off'] for c in cat]
+    offs_set = set(offs)
 
     def arch(i):
         a = nested[i][0]; b = nested[i + 1][0] if i + 1 < len(nested) else 1 << 42
@@ -92,7 +125,7 @@ def main(cat_path, nested_path, out_path, cat=None):
                                  _prefixes={t // 100 for t in info['tids']}))
             continue
         if info['longform']:
-            longform += songs; continue
+            longform += [s for s in songs if s['off'] not in MIX_OFFS]; continue
         if info['talk'] and min(info['tids']) >= 10000:
             talk_shows.append((info, songs)); continue
         small = (not info['talk'] and not info['clips']['ident'] and not info['clips']['dj_solo'] and len(songs) <= 20
@@ -131,6 +164,18 @@ def main(cat_path, nested_path, out_path, cat=None):
     if longform:
         stations.append(dict(slug='st_longform', archive='various', mode='talk',
                              songs=[s['off'] for s in longform], clips={k: [] for k in CLIP_KEYS}))
+    by_slug = {s['slug']: s for s in stations}
+    for off, slug in EXTRA_SONGS.items():
+        if slug in by_slug and off in offs_set:
+            by_slug[slug]['songs'].append(off)
+    for off, (slug, kind) in EXTRA_CLIPS.items():
+        if slug in by_slug and off in offs_set:
+            by_slug[slug]['clips'][kind].append([off, None])
+    for slug, mixes in MIXES.items():
+        if slug in by_slug:
+            by_slug[slug]['mixes'] = [dict(title=m['title'], parts=[o for o in m['parts'] if o in offs_set])
+                                      for m in mixes]
+    stations = [s for s in stations if s['songs'] or s.get('mixes')]   # an emptied long-form pile goes away
     m = t = 0
     for s in stations:
         s.pop('_last', None); s.pop('_prefixes', None)

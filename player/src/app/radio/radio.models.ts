@@ -33,6 +33,15 @@ export interface Station {
   info?: StationInfo;
   /** Talk shows that air on this station (podcasts.json entries with its slug). */
   shows?: Show[];
+  /** Long mixes and DJ sets the station plays at scheduled times (stations.json "mixes"). */
+  mixes?: Mix[];
+}
+
+/** A scheduled programme: one or more streams played back to back (e.g. a DJ set in parts). */
+export interface Mix {
+  title: string;
+  dur: number;
+  parts: { file: string; dur: number; trackid: number; src: string }[];
 }
 
 export interface StationInfo {
@@ -83,6 +92,11 @@ export interface RadioRules {
   djOutroChance?: number;
   /** Station folders that never play adverts (hidden mix stations such as The Vault). */
   noAdverts?: string[];
+  /**
+   * When stations play their scheduled mixes: a slot every `everyHours` on the programme clock, the
+   * first one `firstAfterMinutes` in (plus a per-station offset). Each slot plays the station's next mix.
+   */
+  mixSchedule?: { everyHours: number; firstAfterMinutes: number };
   transitions: Partial<Record<Category, { cat: Category; weight?: number; conditions?: RuleCondition[] }[]>>;
 }
 
