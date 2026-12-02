@@ -220,3 +220,7 @@ From source, `library/` and `radio.config.json` are in the repository folder.
 - **Scheduled mixes run on a reconstructed timetable.** The game plays each station's mixes and DJ sets from a time schedule, which is in the encrypted metadata. The player gives each such station a slot every 6 hours, set by `mixSchedule` in `radio_rules.json`, and each slot plays the station's next mix.
   - The Sniper of La Perle's cover is texture 464 in `ttdb_ui.ttpf`. It was found by matching a screenshot against every texture with `research/tools/find_logo.py`.
   - The Vault's logo isn't in any texture that can be decoded. About 2,350 UI textures sit in chunks with codecs `0x04`/`0x1c`/`0x10`, likely Xbox BCPack, which has no public decoder, and it's presumably one of those.
+
+## License
+
+The code in this repository is released under the [MIT License](LICENSE). It covers only the code here, not any game content: the audio, logos and text you extract belong to their owners.

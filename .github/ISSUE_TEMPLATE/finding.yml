@@ -1,0 +1,61 @@
+name: Finding
+description: Share something you've worked out, such as a song title, a station name or how a file format works.
+title: "[Finding]: "
+labels: [research]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing what you found.
+
+        **Leave out lyrics and transcripts,** and don't attach audio, images or game files. A short description of how you confirmed it is enough.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of finding is it?
+      options:
+        - Song title
+        - Station name or info
+        - Podcast episode or order
+        - Logo or texture
+        - File format
+        - Radio scheduling
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What I found
+      description: For a song title, give the station, the track number the player shows, the title and the artist.
+      placeholder: |
+        Station: Flash FM
+        Track: 2014
+        Title: ...
+        Artist: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: how
+    attributes:
+      label: How I know
+      description: How you confirmed it. For a song title, say that you matched it by ear and that it's in the station's credits.
+    validations:
+      required: true
+
+  - type: textarea
+    id: where
+    attributes:
+      label: Where it applies
+      description: Optional. File names, offsets or track IDs.
+
+  - type: checkboxes
+    id: no-content
+    attributes:
+      label: Game content
+      options:
+        - label: This issue contains no lyrics, transcripts, audio, images or game files.
+          required: true

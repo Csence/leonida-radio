@@ -1,0 +1,100 @@
+name: Bug report
+description: Something doesn't work as it should, in the player or the extraction.
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. `docs/ISSUES.md` in this repository explains what makes a good report.
+
+        **Never post game content:** no audio, logos, covers, lyrics, transcripts or files from your `library/` folder. Describe content by its station and track number instead.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched the existing issues, and this hasn't been reported.
+          required: true
+        - label: I checked the Known gaps section of the README.
+          required: true
+        - label: This issue contains no game content.
+          required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the problem?
+      options:
+        - Extraction (setup screen, progress bar, game files)
+        - Playback (music stations, DJs, ads, news)
+        - Talk stations or podcasts
+        - Logos or station info
+        - Starting RadioPlayer.exe
+        - Building from source
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you see? Include the exact error message if there was one.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What I expected
+      description: What should have happened?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Write them so someone else can follow them and see the same problem. For one track, give the station, the track number the player shows and roughly where in the track it happens.
+      placeholder: |
+        1. Start RadioPlayer.exe
+        2. Tune in to ...
+        3. ...
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The RadioPlayer.exe release, or the commit if you run from source.
+      placeholder: v1.2.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: game-files
+    attributes:
+      label: Game files
+      description: |
+        Run this in the folder where RadioPlayer.exe is, and paste the output:
+        `.\RadioPlayer.exe --extract --check-game "<your game folder>"`
+      render: json
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+      description: Needed for playback problems.
+      placeholder: Chrome 140, Firefox 145, ...
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: For an extraction problem, the end of the log the player shows. You can remove your user name from the paths.
+      render: text

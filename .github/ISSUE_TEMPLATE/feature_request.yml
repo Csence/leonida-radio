@@ -1,0 +1,39 @@
+name: Feature request
+description: Suggest something new for the player or the extraction.
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. Explain the problem you want solved, not only the solution: there may be a simpler way to do it.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched the existing issues, and this hasn't been suggested.
+          required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What I'd like
+      description: Describe the feature.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What would it let you do? What's hard to do now?
+    validations:
+      required: true
+
+  - type: textarea
+    id: how
+    attributes:
+      label: Ideas for how it could work
+      description: Optional. How it might look or behave.
