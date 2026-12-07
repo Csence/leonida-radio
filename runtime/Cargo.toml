@@ -1,0 +1,22 @@
+[package]
+name = "radio_runtime"
+version = "0.1.0"
+edition = "2021"
+description = "Runtime audio layer for the Leonida Radio Player: builds each Ogg Opus file from the game's audio.rpf on request, instead of extracting it to disk."
+license = "MIT"
+publish = false
+
+# No dependencies: only the Rust standard library.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "unwind"   # panics are caught at the C boundary (lib.rs) and reported as errors
+
+# The extraction (radio_extract.exe) is a second crate, so this library stays std-only.
+[workspace]
+members = [".", "extract"]
+default-members = [".", "extract"]

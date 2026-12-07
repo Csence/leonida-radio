@@ -64,24 +64,32 @@ def export_bank_stream(f, off, data, path):
     os.replace(path + '.part', path)
 
 
-def export_clips(f, cat, items, folder, prefix, out_dir, tick=None):
-    os.makedirs(os.path.join(out_dir, folder), exist_ok=True)
+def export_clips(f, cat, items, folder, prefix, out_dir, tick=None, write_audio=True):
+    """write_audio=False only lists the clips (runtime mode: the server builds them from audio.rpf)."""
+    if write_audio:
+        os.makedirs(os.path.join(out_dir, folder), exist_ok=True)
     out = []
     for k, (off, si) in enumerate(items):
         c = cat[off]
         rel = f'{folder}/{prefix}_{k:03d}.opus'
         p = os.path.join(out_dir, rel)
         if si is None:
-            export_stream(f, off, p, c.get('nch')); dur = c['dur']
+            if write_audio:
+                export_stream(f, off, p, c.get('nch'))
+            dur = c['dur']
         else:
-            s = c['streams'][si]; export_bank_stream(f, off, s['data'], p); dur = s['dur']
+            s = c['streams'][si]
+            if write_audio:
+                export_bank_stream(f, off, s['data'], p)
+            dur = s['dur']
         out.append(dict(file=rel, dur=round(dur, 2), src=hex(off) + ('' if si is None else f':{si}')))
         if tick:
             tick(rel)
     return out
 
 
-def main(rpf, cat_path, def_path, out_dir, *slugs, progress=None, cat=None):
+def main(rpf, cat_path, def_path, out_dir, *slugs, progress=None, cat=None, write_audio=True):
+    """write_audio=False writes stations.json only (runtime mode: no audio files on disk)."""
     if cat is None:
         cat = {c['off']: c for c in json.load(open(cat_path))}
     defs = json.load(open(def_path))
@@ -106,19 +114,22 @@ def main(rpf, cat_path, def_path, out_dir, *slugs, progress=None, cat=None):
             progress(count[0] / max(1, total), f'{count[0]} of {total} files · {rel}')
 
     if need_ads:
-        manifest.setdefault('shared', {})['ad'] = export_clips(f, cat, defs['shared']['ad'], 'shared/ads', 'ad', out_dir, tick)
+        manifest.setdefault('shared', {})['ad'] = export_clips(f, cat, defs['shared']['ad'], 'shared/ads', 'ad', out_dir, tick,
+                                                               write_audio)
         print('shared ads', len(manifest['shared']['ad']), flush=True)
 
     for st in todo:
         base = f"stations/{st['slug']}"
-        os.makedirs(os.path.join(out_dir, base, 'songs'), exist_ok=True)
+        if write_audio:
+            os.makedirs(os.path.join(out_dir, base, 'songs'), exist_ok=True)
         songs = []
         for off in st['songs']:
             c = cat[off]
             tid = int(c['trackid']) if c.get('trackid') is not None else 0
             name = f"track_{tid}_{off:x}" if tid else f"stream_{off:x}"   # a few songs carry no track ID
             rel = f'{base}/songs/{name}.opus'
-            export_stream(f, off, os.path.join(out_dir, rel), c.get('nch'))
+            if write_audio:
+                export_stream(f, off, os.path.join(out_dir, rel), c.get('nch'))
             dj = {m[1]: m[2] / 48000 for m in c['markers'] if m[0] == 'dj'}
             energy = [[round(m[2] / 48000, 2), m[0]] for m in c['markers'] if m[0] in ('low', 'medium', 'high')]
             songs.append(dict(file=rel, trackid=tid, dur=c['dur'],
@@ -126,7 +137,7 @@ def main(rpf, cat_path, def_path, out_dir, *slugs, progress=None, cat=None):
                               outro=[round(dj.get('outro_start', c['dur']), 2), round(dj.get('outro_end', c['dur']), 2)],
                               energy=energy, src=hex(off)))
             tick(rel)
-        clips = {k: export_clips(f, cat, v, f'{base}/{k}', k, out_dir, tick) for k, v in st['clips'].items()}
+        clips = {k: export_clips(f, cat, v, f'{base}/{k}', k, out_dir, tick, write_audio) for k, v in st['clips'].items()}
         # Long mixes and shows the station plays at scheduled times (see build_defs.MIXES)
         mixes = []
         for mx in st.get('mixes', []):
@@ -135,8 +146,9 @@ def main(rpf, cat_path, def_path, out_dir, *slugs, progress=None, cat=None):
                 c = cat[off]
                 tid = int(c['trackid']) if c.get('trackid') is not None else 0
                 rel = f"{base}/mixes/mix_{tid}_{off:x}.opus" if tid else f"{base}/mixes/mix_{off:x}.opus"
-                os.makedirs(os.path.join(out_dir, base, 'mixes'), exist_ok=True)
-                export_stream(f, off, os.path.join(out_dir, rel), c.get('nch'))
+                if write_audio:
+                    os.makedirs(os.path.join(out_dir, base, 'mixes'), exist_ok=True)
+                    export_stream(f, off, os.path.join(out_dir, rel), c.get('nch'))
                 parts.append(dict(file=rel, trackid=tid, dur=c['dur'], src=hex(off)))
                 tick(rel)
             mixes.append(dict(title=mx['title'], dur=round(sum(p['dur'] for p in parts), 2), parts=parts))

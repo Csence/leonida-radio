@@ -1,0 +1,167 @@
+<section class="panel" aria-labelledby="settings-title">
+  <h2 id="settings-title">Settings</h2>
+
+  @if (!saved()) {
+    @if (lib.phase() === 'offline') {
+      <p class="lead">The radio server can't be reached.</p>
+      <p>Start <code>RadioPlayer.exe</code> again, then try again.</p>
+      <div class="actions">
+        <button type="button" class="primary" (click)="lib.check()">Try again</button>
+      </div>
+    } @else {
+      <p>Loading the settings…</p>
+    }
+  } @else {
+    <form (submit)="save($event)">
+      <fieldset class="modes" [disabled]="running() || lib.busy()">
+        <legend>Where the audio comes from</legend>
+
+        <label class="mode" [class.on]="mode() === 'extract'">
+          <input
+            type="radio"
+            name="mode"
+            value="extract"
+            [checked]="mode() === 'extract'"
+            (change)="pick('extract')"
+          />
+          <span class="text">
+            <strong>Extract the audio</strong>
+            <span>
+              Copies the radio out of the game into the library folder once, about 5 GB. Afterwards
+              it plays even when the game is uninstalled or its drive isn't connected.
+            </span>
+          </span>
+        </label>
+
+        <label class="mode" [class.on]="mode() === 'runtime'" [class.off]="!runtime()?.available">
+          <input
+            type="radio"
+            name="mode"
+            value="runtime"
+            [checked]="mode() === 'runtime'"
+            [disabled]="!runtime()?.available"
+            (change)="pick('runtime')"
+          />
+          <span class="text">
+            <strong>Play from the game files</strong>
+            <span>
+              Nothing is extracted: the runtime layer reads each song, DJ line and episode from
+              <code>audio.rpf</code> while you listen. The library only keeps a small index, about
+              0.2 GB. The game has to stay installed in the folder below. Setting it up still scans
+              <code>audio.rpf</code> once.
+            </span>
+            @if (runtime(); as rt) {
+              @if (rt.available) {
+                <span class="tag">Runtime layer {{ rt.version }} loaded</span>
+              } @else {
+                <span class="tag bad">Not available: {{ rt.error }}</span>
+              }
+            }
+          </span>
+        </label>
+      </fieldset>
+
+      <div class="field">
+        <label for="settings-game-dir">Game folder</label>
+        <input
+          id="settings-game-dir"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="The folder that holds audio.rpf"
+          [value]="gameDir()"
+          [disabled]="running() || lib.busy()"
+          (input)="setDir($event)"
+        />
+        <p class="hint">
+          The folder that holds <code>audio.rpf</code>.
+          {{
+            mode() === 'runtime'
+              ? 'The audio is read from it while you listen.'
+              : 'Only read while extracting.'
+          }}
+        </p>
+      </div>
+
+      <div class="field">
+        <span class="label">Library folder</span>
+        <p class="path">
+          <code>{{ saved()!.libraryDir }}</code>
+        </p>
+        <p class="hint">
+          Where the extracted audio, the station index and the logos are kept. Start the player with
+          <code>--library</code> to use another folder.
+        </p>
+      </div>
+
+      @if (running()) {
+        <p class="note">Settings can't change while the extraction is running.</p>
+      }
+
+      @if (error(); as err) {
+        <div class="error" role="alert">
+          <strong>{{ err.message }}</strong>
+        </div>
+      }
+
+      <div class="actions">
+        <button type="submit" class="primary" [disabled]="!dirty() || running() || lib.busy()">
+          Save
+        </button>
+        @if (dirty()) {
+          <button type="button" (click)="reset()" [disabled]="lib.busy()">Undo changes</button>
+        }
+        <span class="status" role="status">
+          @if (done() && !dirty()) {
+            Saved.
+          }
+        </span>
+      </div>
+
+      @if (!dirty()) {
+        <div class="state" [class.warn]="needsSetup()">
+          @switch (lib.phase()) {
+            @case ('ready') {
+              <p>
+                <strong>Ready.</strong>
+                {{
+                  saved()!.audioMode === 'runtime'
+                    ? 'The radio plays from the game files.'
+                    : 'The radio plays from the extracted files.'
+                }}
+              </p>
+            }
+            @case ('extracting') {
+              <p><strong>Setting up…</strong> Progress is on the Radio tab.</p>
+            }
+            @case ('checking') {
+              <p>Checking…</p>
+            }
+            @default {
+              @let library = lib.library();
+              <p>
+                <strong>{{
+                  saved()!.audioMode === 'runtime'
+                    ? 'Not ready to play from the game files.'
+                    : 'Not fully extracted.'
+                }}</strong>
+                @if (library?.problem; as problem) {
+                  {{ problem.message }}
+                } @else if (saved()!.audioMode === 'runtime') {
+                  The station index needs a one-time setup from the game files.
+                } @else if (library?.missingCount) {
+                  {{ library!.missingCount }} files still need to be extracted.
+                }
+              </p>
+              <div class="actions">
+                <button type="button" class="primary" (click)="openRadio.emit()">
+                  {{ saved()!.audioMode === 'runtime' ? 'Set it up' : 'Extract' }}
+                </button>
+              </div>
+            }
+          }
+        </div>
+      }
+    </form>
+  }
+</section>

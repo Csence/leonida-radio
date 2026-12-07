@@ -89,7 +89,8 @@ def run_extract(argv):
     import extract_all
     import radio_server
     cfg = radio_server.load_config()
-    return extract_all.main(argv, library=library_dir(cfg), content=paths.CONTENT)
+    return extract_all.main(argv, library=library_dir(cfg), content=paths.CONTENT, mode=radio_server.audio_mode(cfg),
+                            game=cfg.get('gameDir') or None)
 
 
 def run_server(argv):
@@ -134,12 +135,18 @@ def run_server(argv):
     print('Radio player')
     print(f'  Player:   {url}')
     print(f'  Library:  {library}')
+    mode = radio_server.audio_mode()
+    print('  Audio:    ' + ('played from the game files (runtime layer ' + (radio_server.audio_runtime.version() or 'not available') + ')'
+                            if mode == 'runtime' else 'extracted files in the library'))
     print('\nClose this window to stop the radio player.\n', flush=True)
 
     def report():   # checking ~6,000 files can be slow on a busy disk, so it doesn't hold up the server
         lib = radio_server.library_status()
-        print('Audio: ' + ('all extracted' if lib['complete'] else
-                           f"{lib['missingCount']} files missing; the player will offer to extract them"), flush=True)
+        if lib['problem']:
+            print('Audio: ' + lib['problem']['message'], flush=True)
+        else:
+            print('Audio: ' + ('ready' if lib['complete'] else
+                               f"{lib['missingCount']} files missing; the player will offer to set them up"), flush=True)
     threading.Thread(target=report, daemon=True).start()
     if paths.FROZEN:
         hold_lock()

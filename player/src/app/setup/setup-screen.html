@@ -9,7 +9,8 @@
     @case ('offline') {
       <p class="lead">The radio server can't be reached.</p>
       <p>
-        Start <code>RadioPlayer.exe</code> again (closing its window stops the player), then try again.
+        Start <code>RadioPlayer.exe</code> again (closing its window stops the player), then try
+        again.
       </p>
       <div class="actions">
         <button type="button" class="primary" (click)="lib.check()">Try again</button>
@@ -18,7 +19,13 @@
 
     @case ('extracting') {
       @let p = progress();
-      <p class="lead">Extracting the radio from your game files…</p>
+      <p class="lead">
+        {{
+          jobRuntime()
+            ? 'Setting up the radio to play from your game files…'
+            : 'Extracting the radio from your game files…'
+        }}
+      </p>
       @if (p) {
         <p class="step">
           Step {{ p.stepIndex + 1 }} of {{ p.stepCount }} · <strong>{{ p.label }}</strong>
@@ -59,8 +66,8 @@
       }
 
       <p class="note">
-        The extraction runs in the radio server, so you can close this page and come back. Cancelling keeps what's
-        been written, and starting again carries on from there.
+        This runs in the radio server, so you can close this page and come back. Cancelling keeps
+        what's been written, and starting again carries on from there.
       </p>
       <div class="actions">
         <button type="button" (click)="lib.cancel()" [disabled]="lib.busy()">Cancel</button>
@@ -78,23 +85,107 @@
       <!-- missing or failed -->
       @if (lib.phase() === 'failed') {
         @if (cancelled()) {
-          <p class="lead">Extraction cancelled.</p>
-          <p>The files written so far are kept. <strong>Resume</strong> carries on from where it stopped.</p>
+          <p class="lead">{{ jobRuntime() ? 'Setup cancelled.' : 'Extraction cancelled.' }}</p>
+          <p>
+            The files written so far are kept. <strong>Resume</strong> carries on from where it
+            stopped.
+          </p>
         } @else {
-          <p class="lead">The extraction didn't finish.</p>
+          <p class="lead">
+            {{ jobRuntime() ? "The setup didn't finish." : "The extraction didn't finish." }}
+          </p>
+        }
+      } @else if (problem(); as pr) {
+        <p class="lead">{{ pr.message }}</p>
+        @switch (pr.code) {
+          @case ('game_missing') {
+            <p>Enter the folder the game is installed in, or switch to extracted audio below.</p>
+          }
+          @case ('runtime_unavailable') {
+            <p>
+              Switch to extracted audio below, or use a build of the player that includes the
+              runtime layer.
+            </p>
+          }
+        }
+      } @else if (mode() === 'runtime') {
+        @if (library?.hasManifest) {
+          <p class="lead">The radio isn't fully set up to play from the game files.</p>
+          <p>
+            Set it up to finish. When <code>audio.rpf</code> was scanned before, this takes seconds.
+          </p>
+        } @else {
+          <p class="lead">The radio isn't set up yet.</p>
+          <p>
+            No game audio comes with the player. Choose the game folder: the player scans
+            <code>audio.rpf</code> once, which takes a while, and keeps a small index of about 0.2
+            GB. The audio is then read from the game files while you listen, so the game has to stay
+            installed.
+          </p>
         }
       } @else if (extractedBefore() && library) {
-        <p class="lead">The extraction finished, but {{ library.missingCount }} files are still missing.</p>
+        <p class="lead">
+          The extraction finished, but {{ library.missingCount }} files are still missing.
+        </p>
       } @else if (library?.hasManifest) {
         <p class="lead">{{ library!.missingCount }} of the extracted files are missing.</p>
-        <p>Extract again to fill them in. Files that are already there are kept, so this is quicker than the first run.</p>
+        <p>
+          Extract again to fill them in. Files that are already there are kept, so this is quicker
+          than the first run.
+        </p>
       } @else {
         <p class="lead">The radio hasn't been extracted yet.</p>
         <p>
-          No game audio comes with the player. It's extracted from your own copy of the game: choose the game folder and
-          the player pulls out the stations, DJs, adverts, news, podcasts and logos. This needs about 5 GB of free space
-          and takes a while.
+          No game audio comes with the player. It's extracted from your own copy of the game: choose
+          the game folder and the player pulls out the stations, DJs, adverts, news, podcasts and
+          logos. This needs about 5 GB of free space and takes a while.
         </p>
+      }
+
+      <fieldset class="modes" [disabled]="lib.busy()">
+        <legend>How should the player get the audio?</legend>
+        <label class="mode" [class.on]="mode() === 'extract'">
+          <input
+            type="radio"
+            name="setup-mode"
+            [checked]="mode() === 'extract'"
+            (change)="pickMode('extract')"
+          />
+          <span class="text">
+            <strong>Extract the audio</strong>
+            <span>About 5 GB in the library folder. Plays without the game files afterwards.</span>
+          </span>
+        </label>
+        <label
+          class="mode"
+          [class.on]="mode() === 'runtime'"
+          [class.off]="!runtimeInfo()?.available"
+        >
+          <input
+            type="radio"
+            name="setup-mode"
+            [checked]="mode() === 'runtime'"
+            [disabled]="!runtimeInfo()?.available"
+            (change)="pickMode('runtime')"
+          />
+          <span class="text">
+            <strong>Play from the game files</strong>
+            <span
+              >Nothing is extracted. The game has to stay installed. You can change this later in
+              Settings.</span
+            >
+            @if (runtimeInfo(); as rt) {
+              @if (!rt.available) {
+                <span class="tag bad">Not available: {{ rt.error }}</span>
+              }
+            }
+          </span>
+        </label>
+      </fieldset>
+      @if (modeError(); as me) {
+        <div class="error" role="alert">
+          <strong>{{ me }}</strong>
+        </div>
       }
 
       @if (error(); as err) {
@@ -106,15 +197,20 @@
                 <p>Check the path: it should be the folder that holds <code>audio.rpf</code>.</p>
               }
               @case ('game_files_missing') {
-                <p>The player needs the files marked ✗ below. Check that this is the game's install folder and that the game is fully installed.</p>
+                <p>
+                  The player needs the files marked ✗ below. Check that this is the game's install
+                  folder and that the game is fully installed.
+                </p>
               }
               @case ('version_mismatch') {
                 <p>
-                  Station names, logos and podcasts are matched to one version of the game, so with other files some of
-                  them may be missing or wrong.
+                  Station names, logos and podcasts are matched to one version of the game, so with
+                  other files some of them may be missing or wrong.
                 </p>
                 <div class="actions">
-                  <button type="button" (click)="lib.extract(true)" [disabled]="lib.busy()">Extract anyway</button>
+                  <button type="button" (click)="lib.extract(true)" [disabled]="lib.busy()">
+                    {{ mode() === 'runtime' ? 'Set up anyway' : 'Extract anyway' }}
+                  </button>
                 </div>
               }
               @case ('disk_space') {
@@ -138,7 +234,7 @@
             (input)="setDir($event)"
           />
           <button type="submit" class="primary" [disabled]="lib.busy() || !lib.gameDir().trim()">
-            {{ library?.hasManifest || cancelled() ? 'Resume' : 'Extract' }}
+            {{ submitLabel() }}
           </button>
         </div>
       </form>
@@ -147,14 +243,20 @@
         <div class="files">
           @if (!g.dirExists) {
             @if (error()?.code !== 'game_dir_not_found') {
-              <p class="files-head">The game folder <code>{{ g.dir }}</code> was not found.</p>
+              <p class="files-head">
+                The game folder <code>{{ g.dir }}</code> was not found.
+              </p>
             }
           } @else {
-            <p class="files-head">Game files in <code>{{ g.dir }}</code></p>
+            <p class="files-head">
+              Game files in <code>{{ g.dir }}</code>
+            </p>
             <ul>
               @for (f of g.files; track f.path) {
                 <li [class.bad]="!f.found" [class.warn]="f.found && !f.sizeOk">
-                  <span class="mark" aria-hidden="true">{{ !f.found ? '✗' : f.sizeOk ? '✓' : '!' }}</span>
+                  <span class="mark" aria-hidden="true">{{
+                    !f.found ? '✗' : f.sizeOk ? '✓' : '!'
+                  }}</span>
                   <code>{{ f.path }}</code>
                   <span class="what">
                     {{ f.what }} ·
@@ -173,12 +275,14 @@
         </div>
       }
 
-      @if (library && library.hasManifest && library.missingCount) {
+      @if (library && library.hasManifest && library.missingCount && mode() === 'extract') {
         <details class="missing">
           <summary>What's missing ({{ library.missingCount }})</summary>
           <ul>
             @for (m of library.missing; track m) {
-              <li><code>{{ m }}</code></li>
+              <li>
+                <code>{{ m }}</code>
+              </li>
             }
             @if (library.missingCount > library.missing.length) {
               <li>… and {{ library.missingCount - library.missing.length }} more</li>
@@ -194,7 +298,7 @@
         </details>
       }
 
-      @if (library?.hasManifest) {
+      @if (library?.hasManifest && !problem()) {
         <div class="actions secondary">
           <button type="button" (click)="lib.playAnyway()">Play what's there</button>
           <span class="hint">Stations with missing files may skip or stay silent.</span>

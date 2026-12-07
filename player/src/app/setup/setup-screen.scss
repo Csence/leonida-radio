@@ -36,7 +36,11 @@ code {
   padding: 1px 5px;
   border-radius: 4px;
   background: rgb(255 255 255 / 0.08);
-  font: 12.5px/1.4 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font:
+    12.5px/1.4 ui-monospace,
+    'Cascadia Mono',
+    Consolas,
+    monospace;
   word-break: break-all;
 }
 
@@ -183,7 +187,11 @@ code {
     border: 1px solid rgb(255 255 255 / 0.25);
     background: rgb(0 0 0 / 0.3);
     color: #fff;
-    font: 14px/1.2 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font:
+      14px/1.2 ui-monospace,
+      'Cascadia Mono',
+      Consolas,
+      monospace;
 
     &:focus-visible {
       outline: 2px solid #ffb36b;
@@ -257,7 +265,11 @@ details {
     overflow: auto;
     border-radius: 6px;
     background: rgb(0 0 0 / 0.35);
-    font: 11.5px/1.45 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font:
+      11.5px/1.45 ui-monospace,
+      'Cascadia Mono',
+      Consolas,
+      monospace;
     white-space: pre-wrap;
     word-break: break-word;
   }
@@ -316,5 +328,91 @@ button {
     &:hover:not(:disabled) {
       background: #ffb88f;
     }
+  }
+}
+
+// ---- the audio mode choice (also on the Settings tab) ---------------------------------------------
+legend {
+  display: block;
+  margin-bottom: 8px;
+  padding: 0;
+  font: 600 12px/1 var(--font-display);
+  font-stretch: var(--font-display-stretch);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.6);
+}
+
+.modes {
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.mode {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  background: rgb(255 255 255 / 0.04);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease-out,
+    background-color 0.15s ease-out;
+
+  &:hover {
+    background: rgb(255 255 255 / 0.07);
+  }
+
+  &.on {
+    border-color: #ff9f6e;
+    background: rgb(255 159 110 / 0.1);
+  }
+
+  &.off {
+    cursor: default;
+    opacity: 0.7;
+  }
+
+  input {
+    margin: 3px 0 0;
+    accent-color: #ff9f6e;
+  }
+
+  .text {
+    display: grid;
+    gap: 4px;
+    font-size: 13.5px;
+    color: rgb(238 240 246 / 0.8);
+  }
+
+  strong {
+    font-size: 15px;
+    color: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode {
+    transition: none;
+  }
+}
+
+.tag {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgb(127 224 160 / 0.15);
+  color: #9fe8b8;
+  font-size: 12px;
+
+  &.bad {
+    background: rgb(255 138 138 / 0.15);
+    color: #ffb0b0;
   }
 }

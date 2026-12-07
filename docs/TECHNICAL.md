@@ -59,6 +59,31 @@ All in the library folder (`library\` next to `RadioPlayer.exe`).
 | `stations.json` | Manifest the player reads: song markers, clip lists, shared pools, source offsets |
 | `track_titles.json` | Title and artist of each track ID, from the game's text table in `data.rpf` |
 
+## Playing from the game files
+
+In this mode (`"audioMode": "runtime"` in `radio.config.json`) the library has no audio files. The server builds each one from `audio.rpf` when the player asks for it, so the player's requests and the manifests are the same in both modes.
+
+**Setting up** is `extract_all.py --mode runtime`. It runs the same steps as an extraction, with three differences:
+- **Steps 6 and 7** write `stations.json` but no audio files. Every entry already records where its audio is: `src` is the container's offset in `audio.rpf` (`"0x113d76000"`), or a bank's offset and the clip's index (`"0x116a32000:12"`).
+- **Step 10** doesn't join podcast episodes. It works out each episode's `dur` and `chapters` by counting the samples of its parts through the runtime layer, which gives the same numbers as joining them.
+- **The disk check** asks for 0.5 GB instead of 6 GB.
+
+**The runtime layer** is `runtime/`, a Rust library (`radio_runtime.dll`) that uses only the standard library. `server/extract/audio_runtime.py` loads it with ctypes. It ports the export exactly:
+
+| Rust | Python it matches | What it does |
+|---|---|---|
+| `awc.rs` `read_streamed`, `channel_packets` | `awcstream.read_container`, `channel_packets` | A streamed container's blocks, pages and packets, per channel |
+| `awc.rs` `bank_clip_packets` | `catalog2.bank_packets`, `export_bank_stream` | One clip of a speech bank. Clips are numbered among the streams that have both a 0x76 and a 0x55 chunk, as in `catalog2.json` |
+| `lib.rs` `render` | `export_station.export_stream`, `awcstream.write_ogg` | The music layer of layered containers, the first two channels, and mapping family 0 (mono or stereo) or 1 (two mono streams) |
+| `lib.rs` `render_joined` | `build_podcasts.build_episode` | Podcast episodes: the parts with 0.6 s of silent frames between them |
+| `ogg.rs` | `oggopus.py` | Ogg pages of 50 packets, the same serial number, tags and CRC, and self-delimited framing |
+
+**The result is byte-identical.** `runtime/check_against_library.py` builds every file a library lists and compares it with the extracted one. On the supported build all 6,168 files match (5.4 GB, built in about three minutes). Building a 4 MB song takes about 15 ms once its bytes are in the disk cache. The first time, reading from disk dominates: about 0.3 s for a 16 MB talk segment on the test machine.
+
+**Serving.** For a library path in `stations.json`, or a podcast episode in `podcasts.json`, `radio_server.py` asks the runtime layer for the file and answers with it, Range requests included. The last 384 MB of built files stay in memory, because `<audio>` asks for a podcast in many small ranges. Reads go by offset (`seek_read`), so requests can be served at the same time.
+
+**Safety checks.** The runtime layer reads `audio.rpf` at fixed offsets, so a different file would give garbage. The server only serves when `audio.rpf` has the size and modification time recorded in `data/extract_state.json` when it was scanned. Otherwise the setup screen says the game changed and offers to set up again. The same happens when the game folder can't be found, or the runtime layer can't be loaded.
+
 ## How the game schedules radio
 
 This was reverse-engineered from the game executable. Category names were recovered from their joaat hashes in the code.

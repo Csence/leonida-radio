@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from export_station import export_clips
 
 
-def main(rpf, lo, hi, pool, out_dir='.', progress=None, cat_list=None, cat_path=None):
+def main(rpf, lo, hi, pool, out_dir='.', progress=None, cat_list=None, cat_path=None, write_audio=True):
     lo, hi = int(lo, 16), int(hi, 16)
     if cat_list is None:
         cat_list = json.load(open(cat_path or os.path.join(out_dir, 'data', 'catalog2.json')))
@@ -23,7 +23,7 @@ def main(rpf, lo, hi, pool, out_dir='.', progress=None, cat_list=None, cat_path=
         if progress:
             progress(count[0] / max(1, len(items)), f'{count[0]} of {len(items)} files · {rel}')
 
-    clips = export_clips(f, cat, items, f'shared/{pool}', pool, out_dir, tick)
+    clips = export_clips(f, cat, items, f'shared/{pool}', pool, out_dir, tick, write_audio)
     man_path = os.path.join(out_dir, 'stations.json')
     man = json.load(open(man_path))
     man.setdefault('shared', {})[pool] = clips

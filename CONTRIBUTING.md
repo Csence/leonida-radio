@@ -30,10 +30,11 @@ Don't attach extracted files. If a specific track is wrong, give its station fol
 
 ## Setting up
 
-The [Developing](README.md#developing) section of the README covers running from source. In short, you need **Python 3.12+** and **Node.js 22.22+, 24.15+ or 26+**:
+The [Developing](README.md#developing) section of the README covers running from source. In short, you need **Python 3.12+** and **Node.js 22.22+, 24.15+ or 26+**, plus **Rust** for the runtime layer:
 
 ```powershell
 pip install -r requirements.txt
+cargo build --release --manifest-path runtime/Cargo.toml
 npm --prefix player ci
 npm --prefix player run build
 python server/main.py --no-browser
@@ -53,15 +54,16 @@ Then open <http://localhost:4200>. To try the extraction, you need a copy of the
 
 - **Format with Prettier** before committing: run `npx prettier --write "src/**/*.{ts,html,scss}"` in `player/`. The settings are in `player/.prettierrc` and `player/.editorconfig`.
 - **Keep the radio logic in `radio/radio.service.ts`** and the components for display, as they are now.
-- **Check both screens:** the setup screen (rename your `library/` folder to see it) and the radio itself.
+- **Check all three screens:** the setup screen (rename your `library/` folder to see it), the radio itself and the Settings tab.
 
 ### The server and extraction (`server/`)
 
-- **Dependencies stay small.** The server uses only the Python standard library. The extraction may use numpy and Pillow, and nothing else. Everything is packed into `RadioPlayer.exe`, so each new dependency makes the download bigger. Ask in an issue first if you think one is needed.
+- **Dependencies stay small.** The server uses only the Python standard library, plus the Rust runtime layer for playing from the game files. The extraction may use numpy and Pillow, and nothing else. Everything is packed into `RadioPlayer.exe`, so each new dependency makes the download bigger. Ask in an issue first if you think one is needed.
 - **Never change the game files.** The extraction only reads from the game folder.
 - **Keep extraction resumable.** Steps that write files should skip files that already exist, and write to a `.part` file before renaming, so an interrupted run can carry on.
 - **Keep the progress output working.** With `--json`, progress lines start with `@@` and the server reads them to drive the progress bar. Keep the exit codes in `extract_all.py` as documented there.
 - **No re-encoding.** Audio is copied from the game's Opus packets as it is.
+- **Both audio modes write the same bytes.** The runtime layer (`runtime/`) must build each file exactly as the extraction writes it. If you change how audio is exported, change both, and run `python -I runtime/check_against_library.py <game folder> <library>` against a freshly extracted library. The runtime layer uses only Rust's standard library.
 - **A new script in `server/extract/`** is picked up by `build.ps1` automatically.
 - **Code from another project.** Keep its license header, and add its name, the commit you took it from and its license text to `THIRD_PARTY_NOTICES.md`.
 
@@ -93,8 +95,9 @@ There are no automated tests yet. Before you open a pull request:
 
 1. **Build the player** with `npm --prefix player run build`, with no errors.
 2. **Run it from source** and play a music station, a talk station and a podcast.
-3. **If you changed the extraction,** run it into a fresh library folder (`--library <empty folder>`), then run it again to check that it resumes and skips what's done. `--extract --check` should report everything as extracted.
-4. **If you changed the build,** run `build.ps1` and start `dist/RadioPlayer.exe`.
+3. **If you changed the runtime layer,** run `cargo test --release` in `runtime/` and `check_against_library.py` (above), and play a station with **Play from the game files** chosen in Settings.
+4. **If you changed the extraction,** run it into a fresh library folder (`--library <empty folder>`), then run it again to check that it resumes and skips what's done. `--extract --check` should report everything as extracted.
+5. **If you changed the build,** run `build.ps1` and start `dist/RadioPlayer.exe`.
 
 GitHub Actions also builds the exe on every pull request. The build must pass, and you can download the result from the run's artifacts.
 

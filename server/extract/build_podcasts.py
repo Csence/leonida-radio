@@ -9,6 +9,10 @@ The segments are already Opus, so their packets are copied as they are (no re-en
 dependencies), with 0.6 s of silent Opus frames between parts. Episodes whose file already exists
 and that already have "dur" and "chapters" are skipped.
 
+In runtime mode (samples_of given) no file is written: the server joins the segments from audio.rpf
+when the episode is played (server/extract/audio_runtime.py), and this only works out "dur" and
+"chapters", counting each segment's samples through samples_of(segment path).
+
 Usage: python -I build_podcasts.py <library> <podcasts.json to read>
 """
 import os, sys, json
@@ -42,7 +46,18 @@ def build_episode(root, ep, out_path):
     return round(samples / RATE, 2), chapters
 
 
-def main(root, cfg_path, progress=None, cfg_out=None):
+def index_episode(ep, samples_of):
+    """build_episode's "dur" and "chapters" without writing the file."""
+    chapters, samples = [], 0
+    for k, seg in enumerate(ep['segments']):
+        if k:
+            samples += GAP_FRAMES * 960
+        chapters.append({'part': k + 1, 'start': round(samples / RATE, 2), 'src': seg})
+        samples += samples_of(seg)
+    return round(samples / RATE, 2), chapters
+
+
+def main(root, cfg_path, progress=None, cfg_out=None, samples_of=None):
     cfg_out = cfg_out or os.path.join(root, 'podcasts.json')
     cfg = json.load(open(cfg_path, encoding='utf-8'))
     eps = [(show, ep) for show in cfg['shows'] for ep in show['episodes']]
@@ -52,9 +67,13 @@ def main(root, cfg_path, progress=None, cfg_out=None):
         out_path = os.path.join(root, *out_rel.split('/'))
         if progress:
             progress(i / len(eps), f"{i + 1} of {len(eps)} · {show['name']} / {ep['title']}")
-        if os.path.exists(out_path) and ep.get('file') == out_rel and 'dur' in ep and 'chapters' in ep:
+        indexed = ep.get('file') == out_rel and 'dur' in ep and 'chapters' in ep
+        if indexed and (samples_of or os.path.exists(out_path)):
             continue
-        ep['dur'], ep['chapters'] = build_episode(root, ep, out_path)
+        if samples_of:
+            ep['dur'], ep['chapters'] = index_episode(ep, samples_of)
+        else:
+            ep['dur'], ep['chapters'] = build_episode(root, ep, out_path)
         ep['file'] = out_rel
         changed = True
         print(f"{show['name']} / {ep['title']}: {len(ep['segments'])} parts, {ep['dur'] / 60:.1f} min -> {out_rel}", flush=True)

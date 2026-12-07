@@ -5,7 +5,7 @@ A player for the in-game radio of **Grand Theft Auto VI**, running in your brows
 - **Music stations** play as they do in the game. DJs talk over song intros and outros, and there are idents, ad breaks and Weasel News bulletins.
 - **Talk stations and podcasts** play their shows episode by episode.
 
-**This repository contains no game content.** It has no audio or images from the game, and no game text. The only data taken from the game is factual: station names, song titles and track IDs. The player only works with files you extract yourself from your own copy of the game. The first time you start it, it asks for your game folder and extracts what it needs, with a progress bar.
+**This repository contains no game content.** It has no audio or images from the game, and no game text. The only data taken from the game is factual: station names, song titles and track IDs. The player only works with your own copy of the game. The first time you start it, it asks for your game folder and how to use it: **extract** the audio once (about 5 GB, then the game isn't needed), or **play from the game files**, where a small Rust runtime layer reads each song from the game while you listen. You can switch later on the **Settings** tab.
 
 > This is an unofficial fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. All game content belongs to its owners. Don't share the extracted files.
 
@@ -15,7 +15,7 @@ A player for the in-game radio of **Grand Theft Auto VI**, running in your brows
 |---|---|
 | **The game** | An installed copy of GTA VI whose files you can read on a PC: the **Xbox Series X\|S** build with the file sizes listed under [Game files needed](#game-files-needed). |
 | **Windows 10 or 11, 64-bit** | `RadioPlayer.exe` is a Windows program. |
-| **About 6 GB of free space** | For the extracted audio, next to `RadioPlayer.exe`. The extraction checks this before it starts. |
+| **About 6 GB of free space** | For the extracted audio, next to `RadioPlayer.exe`. Playing from the game files needs about 0.5 GB instead. The setup checks this before it starts. |
 | **A Chromium-based browser or Firefox** | The player runs in your browser. The audio is Ogg Opus. |
 
 **Nothing else to install.** Python, numpy, Pillow and the built player are all inside `RadioPlayer.exe`. You don't need Python, Node.js or a virtual environment.
@@ -41,8 +41,9 @@ The extraction reads three files from the game folder and doesn't change them:
 1. **Download** `RadioPlayer.exe` from this repository's [Releases](../../releases) page.
 2. **Put it in a folder of its own** with about 6 GB free, for example `D:\Radio\`. The extracted audio goes into a `library` folder next to it.
 3. **Double-click it.** A console window opens with the player's address, and the player opens in your browser.
-4. **The first time,** the player shows that nothing is extracted yet:
-   - Type your game folder (the one that holds `audio.rpf`) and choose **Extract**.
+4. **The first time,** the player shows that nothing is set up yet:
+   - Choose how the player gets the audio: **Extract the audio** or **Play from the game files** (see [Extracted or from the game files](#extracted-or-from-the-game-files)).
+   - Type your game folder (the one that holds `audio.rpf`) and choose **Extract** (or **Set up**).
    - A progress bar shows each step, how far along it is and the time left.
    - It takes about 10–20 minutes, mostly reading the 28 GB `audio.rpf` from disk three times, so an SSD makes it faster.
    - When it's done, the radio starts.
@@ -67,6 +68,24 @@ RadioPlayer.exe --port 8770 --no-browser
 **If it's already running,** double-clicking it again just opens the player in your browser.
 
 **Windows SmartScreen or your antivirus may warn about the exe**, because it isn't code-signed. It's built from this repository by `.github/workflows/release.yml`, and you can [build it yourself](#building-the-exe).
+
+## Extracted or from the game files
+
+The player can get the audio in two ways. Pick one on the setup screen; change it any time on the **Settings** tab. It's saved as `audioMode` in `radio.config.json`.
+
+| | **Extract the audio** (default) | **Play from the game files** |
+|---|---|---|
+| **What's written** | All the audio as Ogg Opus files, about 5 GB | The scans, station index, credits and logos, about 0.2 GB |
+| **First setup** | 10–20 minutes | About the same: `audio.rpf` is still scanned once. Only writing the audio is skipped |
+| **While you listen** | The files are read from the library | The runtime layer builds each file from `audio.rpf` in memory, usually in a fraction of a second. Most of that is reading from disk |
+| **The game** | Not needed afterwards | Must stay installed in the same folder. If it's updated, the player asks you to set it up again |
+| **The sound** | The game's own Opus packets | The same: the files built are byte-for-byte the extracted ones |
+
+**The runtime layer** is a small library written in Rust, `radio_runtime.dll`, built into `RadioPlayer.exe`. It reads the Opus packets for the file the player asks for from `audio.rpf` and wraps them in an Ogg file, exactly as the extraction does, without decoding or re-encoding anything. The server keeps the last few hundred MB of built files in memory, so seeking in a podcast doesn't rebuild it. See [Playing from the game files](docs/TECHNICAL.md#playing-from-the-game-files).
+
+**Switching.**
+- **From extracted to the game files:** an extracted library already has everything the runtime layer needs, so the radio keeps playing at once. You can then delete the `stations`, `shared` and `podcasts` folders in the library to free the space.
+- **From the game files to extracted:** the setup screen offers **Extract**, which writes the audio files.
 
 ## How extraction works
 
@@ -124,7 +143,7 @@ The paths in the table are in the library folder.
 
 **Requirements.**
 - **Nothing is decrypted.** The archives' file tables are encrypted, but the audio, the credits, the song titles and the texture pack aren't. They're read directly by their position.
-- **Dependencies:** the extraction needs only numpy and Pillow, both inside the exe. The server uses just the Python standard library.
+- **Dependencies:** the extraction needs only numpy and Pillow, both inside the exe. The server uses just the Python standard library, plus the Rust runtime layer when playing from the game files. That layer uses only Rust's standard library.
 
 ## Using the player
 
@@ -151,15 +170,22 @@ The paths in the table are in the library folder.
 
 **Podcasts** resume where you left them. Click the progress bar to seek.
 
+**Settings** is the second tab at the top:
+- **Where the audio comes from:** extracted files, or the game files through the runtime layer. It also shows whether the runtime layer loaded.
+- **Game folder:** where the game is installed.
+- **Library folder:** where the player keeps its files. Start the player with `--library` to change it.
+- **Save** applies the change at once. If the library isn't ready for the new choice, the page says so and **Set it up** or **Extract** opens the setup screen.
+
 ## What's in this repository
 
 | Path | What it is |
 |---|---|
 | `player/` | The player, an Angular app. Builds into `build/web/`. |
 | `server/main.py` | The program's entry point: starts the server and opens the browser, or runs the extraction with `--extract`. |
-| `server/radio_server.py` | Local web server: serves the player and the extracted files, and runs the extraction (`/api/status`, `/api/extract`, `/api/progress`, `/api/cancel`). Listens on 127.0.0.1 only. |
+| `server/radio_server.py` | Local web server: serves the player and the audio (from the library, or built by the runtime layer), runs the extraction (`/api/status`, `/api/extract`, `/api/progress`, `/api/cancel`) and saves the settings (`/api/settings`). Listens on 127.0.0.1 only. |
 | `server/paths.py` | Where the player, the shipped content, the library and the settings are, in the exe and from source. |
 | `server/extract/` | The extraction: `extract_all.py` runs the steps; the other files read the game's formats and export them. See [docs/TECHNICAL.md](docs/TECHNICAL.md). |
+| `runtime/` | The runtime audio layer, in Rust: builds audio files from `audio.rpf` on request (`src/`), and `check_against_library.py`, which checks them against an extracted library. `server/extract/audio_runtime.py` loads it. |
 | `content/` | The player's own data, built into the exe: station names (`station_names.json`), genres and hosts (`station_info.json`), credits links (`station_credits.json`), song titles confirmed by ear (`track_titles.json`, used until the extraction has written the game's own), the podcast episode list (`podcasts.json`), the programming rules (`radio_rules.json`) and which logo goes with which station (`logos/logos.json`). |
 | `build.ps1` | Builds `dist/RadioPlayer.exe`. |
 | `requirements.txt` | What the build needs: PyInstaller, numpy, Pillow. |
@@ -172,20 +198,22 @@ The paths in the table are in the library folder.
 **Created on your machine and ignored by git** (see `.gitignore`):
 - `library/`: the extracted audio, logos, scans and credits
 - `build/`, `dist/`: the player build, the build tools and the exe
+- `runtime/target/`: the Rust build
 - `radio.config.json`: your settings
 
 ## Building the exe
 
-You need **Node.js 22.22+, 24.15+ or 26+** (what Angular 22 supports) and **Python 3.12+** to build. Only the build needs them; people who run the exe don't.
+You need **Node.js 22.22+, 24.15+ or 26+** (what Angular 22 supports), **Python 3.12+** and **Rust** ([rustup.rs](https://rustup.rs/), stable, MSVC) to build. Only the build needs them; people who run the exe don't.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-It does three things:
+It does four things:
 1. **Builds the player** into `build/web/` (`npm ci`, then `ng build`).
-2. **Sets up the build tools** in `build/venv`: PyInstaller, numpy and Pillow from `requirements.txt`.
-3. **Packs everything into `dist/RadioPlayer.exe`** with PyInstaller: Python, the server, the extraction, the built player, `content/`, `LICENSE` and `THIRD_PARTY_NOTICES.md`.
+2. **Builds the runtime layer** into `runtime/target/release/radio_runtime.dll` (`cargo build --release`).
+3. **Sets up the build tools** in `build/venv`: PyInstaller, numpy and Pillow from `requirements.txt`.
+4. **Packs everything into `dist/RadioPlayer.exe`** with PyInstaller: Python, the server, the extraction, the runtime layer, the built player, `content/`, `LICENSE` and `THIRD_PARTY_NOTICES.md`.
 
 Options: `-Python <path>` picks the Python to build with, and `-SkipPlayer` reuses `build/web/`.
 
@@ -197,6 +225,7 @@ Run from source without building the exe. This needs Python with numpy and Pillo
 
 ```powershell
 npm --prefix player run build    # once, so the server has build/web to serve
+cargo build --release --manifest-path runtime/Cargo.toml   # only for playing from the game files
 python server/main.py --no-browser
 ```
 
@@ -213,7 +242,8 @@ From source, `library/` and `radio.config.json` are in the repository folder.
 | File in `player/src/app/` | What it does |
 |---|---|
 | `setup/library.service.ts` | Asks the server what's extracted, starts the extraction, polls its progress |
-| `setup/setup-screen.*` | The setup screen: missing files, game folder, progress bar, errors |
+| `setup/setup-screen.*` | The setup screen: extract or play from the game files, missing files, game folder, progress bar, errors |
+| `settings/settings-page.*` | The Settings tab: audio mode and game folder |
 | `radio/radio.service.ts` | The engine: loads the data files and runs the programme (music, DJ talk-over, ads, news), talk shows, podcasts and Live mode |
 | `radio/radio-selector.*` | The selector strip |
 | `radio/station-tile.*` | Tile artwork: the extracted logo, or a generated card |

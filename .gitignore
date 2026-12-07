@@ -12,6 +12,9 @@
 # working notes and the faster-whisper environment.
 /research/
 
+# ---- Rust (the runtime audio layer) ----
+/runtime/target/
+
 # ---- Python ----
 __pycache__/
 *.pyc
