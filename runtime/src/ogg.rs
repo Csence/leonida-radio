@@ -1,5 +1,6 @@
-//! Ogg Opus output (RFC 7845), byte for byte what server/extract/oggopus.py writes, so a file
-//! built here is identical to the extracted one.
+//! Ogg Opus output (RFC 7845). The extraction writes its files with this too, so a file built at
+//! play time is identical to the extracted one (and both match what the Python extraction's
+//! oggopus.py wrote).
 use crate::error::{bad, Result};
 
 const SERIAL: u32 = 0x5241_4449;

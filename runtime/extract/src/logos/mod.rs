@@ -1,4 +1,5 @@
-//! export_logos.py: the radio station logos and podcast covers from data/ttdb/ui/ttdb_ui.ttpf.
+//! The radio station logos and podcast covers from data/ttdb/ui/ttdb_ui.ttpf (export_logos.py of
+//! the Python extraction it replaced (in the git history)).
 //!
 //! The texture indices were found by eye from contact sheets of the pack, or by matching a
 //! screenshot with research/tools/find_logo.py (texture names are hashed). They are positions in
@@ -91,7 +92,7 @@ pub fn export(pack_path: &Path, root: &Path, progress: &mut dyn FnMut(f64, &str)
     Ok(written)
 }
 
-/// Write chosen textures as PNG (ttdb_textures.py dump): <out dir>/tex_NNNNN.png.
+/// Write chosen textures as PNG (`radio_extract dump-textures`): <out dir>/tex_NNNNN.png.
 pub fn dump(pack_path: &Path, out: &Path, indices: &[usize]) -> Result<(), Fail> {
     let pack = ttdb::Pack::open(pack_path)?;
     fs::create_dir_all(out)?;

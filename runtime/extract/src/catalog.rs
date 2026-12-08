@@ -1,5 +1,5 @@
-//! catalog2.py: every AWC container in offset order, streamed or bank, with its length, an Opus
-//! mode profile and its markers (catalog.py's markers()).
+//! Every AWC container in offset order, streamed or bank, with its length, an Opus mode profile and
+//! its markers: catalog2.py and catalog.py's markers() of the Python extraction it replaced (in the git history).
 //!
 //! Opus TOC config 0-11 = SILK, 12-15 = hybrid (speech-leaning), 16-31 = CELT (music-leaning).
 use crate::pyjson::{self, round};
@@ -170,6 +170,7 @@ fn markers(src: &Source, off: u64, h: &Header) -> Result<Vec<Marker>> {
                 continue;
             }
             let b = src.read_at(off + c.off as u64, c.size)?;
+            crate::util::pace(b.len());
             let mut i = 0;
             while i + 15 < c.size {
                 let nm = u32_at(&b, i)?;
@@ -199,6 +200,7 @@ pub fn build(src: &Source, idx: &[AwcRow], progress: &mut dyn FnMut(f64, &str)) 
         }
         let off = e.0;
         let b = awc::header_bytes(src, off)?;
+        crate::util::pace(b.len());
         // awc.parse_header returns None for these: the container is left out.
         let ver = u16_at(&b, 4)?;
         let n = u32_at(&b, 8)?;
@@ -226,10 +228,12 @@ fn stream_entry(src: &Source, off: u64) -> Result<StreamEntry> {
     let h = awc::read_streamed(src, off)?;
     let c = &h.channels;
     let pk0 = if h.data.size < 6_000_000 {
+        crate::util::pace(h.data.size);
         awc::channel_packets(src, &h)?.swap_remove(0)
     } else {
         // long: sample channel 0 of the first block only
         let b = src.read_at(off + h.data.off as u64, h.block_size.min(h.data.size))?;
+        crate::util::pace(b.len());
         let ne = u32_at(&b, 4)? as i32;
         let mut sum: i64 = 0;
         for i in 0..c.len() {
@@ -259,6 +263,7 @@ fn stream_entry(src: &Source, off: u64) -> Result<StreamEntry> {
 
 fn bank_entry(src: &Source, off: u64, h: &Header) -> Result<BankEntry> {
     let b = src.read_at(off, h.end)?;
+    crate::util::pace(b.len());
     let mut streams = Vec::new();
     for (si, s) in h.streams.iter().enumerate() {
         let (Some(fmt), Some(data)) = (s.chunk(0x76), s.chunk(0x55)) else {

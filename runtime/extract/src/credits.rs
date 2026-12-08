@@ -1,4 +1,4 @@
-//! The station credits (extract_all.find_credits + parse_credits.py): the radio section of the
+//! The station credits (find_credits and parse_credits.py of the Python extraction): the radio section of the
 //! game's credits, an RBF0 file stored as raw DEFLATE in data.rpf, parsed into
 //! station -> hosts + songs (title, artist, writers, publisher, label).
 use crate::util::inflate;

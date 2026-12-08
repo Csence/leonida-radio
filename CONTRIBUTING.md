@@ -30,10 +30,9 @@ Don't attach extracted files. If a specific track is wrong, give its station fol
 
 ## Setting up
 
-The [Developing](README.md#developing) section of the README covers running from source. In short, you need **Python 3.12+** and **Node.js 22.22+, 24.15+ or 26+**, plus **Rust** for the runtime layer:
+The [Developing](README.md#developing) section of the README covers running from source. In short, you need **Python 3.12+** (no packages), **Node.js 22.22+, 24.15+ or 26+** and **Rust** for the extraction and the runtime layer:
 
 ```powershell
-pip install -r requirements.txt
 cargo build --release --manifest-path runtime/Cargo.toml
 npm --prefix player ci
 npm --prefix player run build
@@ -56,20 +55,20 @@ Then open <http://localhost:4200>. To try the extraction, you need a copy of the
 - **Keep the radio logic in `radio/radio.service.ts`** and the components for display, as they are now.
 - **Check all three screens:** the setup screen (rename your `library/` folder to see it), the radio itself and the Settings tab.
 
-### The server and extraction (`server/`)
+### The server (`server/`) and the extraction (`runtime/extract/`)
 
-- **Dependencies stay small.** The server uses only the Python standard library, plus the Rust runtime layer for playing from the game files. The extraction may use numpy and Pillow, and nothing else. Everything is packed into `RadioPlayer.exe`, so each new dependency makes the download bigger. Ask in an issue first if you think one is needed.
+- **Dependencies stay small.** The server uses only the Python standard library. The runtime layer (`runtime/src/`) uses only Rust's standard library. The extraction uses a few small crates: `serde_json`, `serde`, `indexmap`, `flate2` and `memchr`. Everything is packed into `RadioPlayer.exe`, so each new dependency makes the download bigger. Ask in an issue first if you think one is needed, and add its license to `THIRD_PARTY_NOTICES.md`.
 - **Never change the game files.** The extraction only reads from the game folder.
 - **Keep extraction resumable.** Steps that write files should skip files that already exist, and write to a `.part` file before renaming, so an interrupted run can carry on.
-- **Keep the progress output working.** With `--json`, progress lines start with `@@` and the server reads them to drive the progress bar. Keep the exit codes in `extract_all.py` as documented there.
+- **Keep the progress output working.** With `--json`, progress lines start with `@@` and the server reads them to drive the progress bar. Keep the exit codes documented at the top of `runtime/extract/src/main.rs`.
 - **No re-encoding.** Audio is copied from the game's Opus packets as it is.
-- **Both audio modes write the same bytes.** The runtime layer (`runtime/`) must build each file exactly as the extraction writes it. If you change how audio is exported, change both, and run `python -I runtime/check_against_library.py <game folder> <library>` against a freshly extracted library. The runtime layer uses only Rust's standard library.
-- **A new script in `server/extract/`** is picked up by `build.ps1` automatically.
+- **Both audio modes write the same bytes.** The extraction writes each audio file with the runtime layer's own code (`Runtime::render`), so they can't drift apart. If you change how audio is built, run `python -I runtime/check_against_library.py <game folder> <library>` against a library extracted before the change.
+- **Go easy on hard disks while testing.** A full run reads `audio.rpf` (28 GB) and writes about 5 GB. Add `--max-mbps 20` to slow it down, and extract into a library on another drive if you can.
 - **Code from another project.** Keep its license header, and add its name, the commit you took it from and its license text to `THIRD_PARTY_NOTICES.md`.
 
 ### Game versions
 
-The extraction is matched to one build of the game and finds some content by its exact position in the archives. The supported file sizes are in `GAME_FILES` in `server/extract/extract_all.py`.
+The extraction is matched to one build of the game and finds some content by its exact position in the archives. The supported file sizes are in `GAME_FILES`, in both `runtime/extract/src/main.rs` and `server/library.py`.
 
 If a game update changes those files, a pull request that supports the new build is very welcome. Please:
 
@@ -95,7 +94,7 @@ There are no automated tests yet. Before you open a pull request:
 
 1. **Build the player** with `npm --prefix player run build`, with no errors.
 2. **Run it from source** and play a music station, a talk station and a podcast.
-3. **If you changed the runtime layer,** run `cargo test --release` in `runtime/` and `check_against_library.py` (above), and play a station with **Play from the game files** chosen in Settings.
+3. **If you changed the Rust part,** run `cargo test --release` in `runtime/`. For the runtime layer, also run `check_against_library.py` (above), and play a station with **Play from the game files** chosen in Settings.
 4. **If you changed the extraction,** run it into a fresh library folder (`--library <empty folder>`), then run it again to check that it resumes and skips what's done. `--extract --check` should report everything as extracted.
 5. **If you changed the build,** run `build.ps1` and start `dist/RadioPlayer.exe`.
 

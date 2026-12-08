@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 
-/** One of the game files the extraction reads (server/extract/extract_all.py GAME_FILES). */
+/** One of the game files the extraction reads (server/library.py GAME_FILES). */
 export interface GameFile {
   path: string;
   what: string;
@@ -41,7 +41,7 @@ export interface Settings {
   runtime: RuntimeInfo;
 }
 
-/** What's extracted already (server/extract/extract_all.py check_library). */
+/** What's extracted already (server/library.py check_library). */
 export interface LibraryCheck {
   mode: AudioMode;
   complete: boolean;

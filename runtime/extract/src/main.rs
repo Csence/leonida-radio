@@ -1,7 +1,8 @@
 //! radio_extract: extract everything the radio player needs from your own copy of the game, in one go.
 //!
 //!   radio_extract --game <game folder> --library <folder> --content <content folder>
-//!                 [--mode extract|runtime] [--json] [--ignore-version] [--parent-pid <pid>]
+//!                 [--mode extract|runtime] [--json] [--ignore-version] [--max-mbps <MB/s>]
+//!                 [--parent-pid <pid>]
 //!   radio_extract dump-textures <pack.ttpf> <out dir> <texture number> [...]
 //!
 //! The server runs it (server/main.py --extract passes it the saved settings, and adds the library
@@ -15,6 +16,9 @@
 //! stations.json, credits, titles, logos and podcast index, but no audio files. The server then
 //! builds each audio file from audio.rpf when the player asks for it, through the runtime layer
 //! (the radio_runtime library this program shares its audio code with).
+//!
+//! --max-mbps reads the game files at most that fast, with pauses in between, to go easy on a hard
+//! disk (each read counts as at least 256 KB, so many small reads are slowed down too).
 //!
 //! With --json every progress update is printed as one line: '@@' followed by a JSON object, which
 //! is what the server reads to drive the player's progress bar. Other lines are plain log output.
@@ -459,7 +463,7 @@ fn run(a: &Args, rep: &mut Reporter) -> Result<(), Fail> {
     if p_credits.is_file() && titles_path.is_file() {
         rep.skip("Already extracted");
     } else {
-        let data = fs::read(game.join("data.rpf"))?;
+        let data = util::read_paced(&game.join("data.rpf"))?;
         if !p_credits.is_file() {
             let credits = credits::find(&data, &mut rep.progress()).ok_or_else(|| {
                 Fail::new("credits_not_found", "The station credits were not found in data.rpf.", EXIT_FAILED)
@@ -506,7 +510,9 @@ fn run(a: &Args, rep: &mut Reporter) -> Result<(), Fail> {
                 let msg = format!("A podcast part is not in stations.json: {seg}");
                 Fail::new("podcast_segment_unknown", msg, EXIT_FAILED)
             })?;
-            Ok(rt.samples(src)?)
+            let n = rt.samples(src)?;
+            util::pace(0);
+            Ok(n)
         };
         podcasts::build(out, &cfg, &cfg_out, Some(&samples_of), &mut rep.progress())?;
     } else {
@@ -523,7 +529,8 @@ fn run(a: &Args, rep: &mut Reporter) -> Result<(), Fail> {
 }
 
 const USAGE: &str = "usage: radio_extract --game <game folder> --library <folder> --content <content folder>
-                     [--mode extract|runtime] [--json] [--ignore-version] [--parent-pid <pid>]
+                     [--mode extract|runtime] [--json] [--ignore-version] [--max-mbps <MB/s>]
+                     [--parent-pid <pid>]
        radio_extract dump-textures <pack.ttpf> <out dir> <texture number> [...]";
 
 fn usage_error(msg: &str) -> i32 {
@@ -563,6 +570,10 @@ fn real_main() -> i32 {
             "--content" => content = value(),
             "--mode" => mode = value().unwrap_or_default(),
             "--parent-pid" => parent = value().and_then(|v| v.parse::<u32>().ok()),
+            "--max-mbps" => match value().and_then(|v| v.parse::<f64>().ok()) {
+                Some(v) => util::set_read_limit(v),
+                None => return usage_error("--max-mbps needs a number of MB/s"),
+            },
             "--json" => as_json = true,
             "--ignore-version" => ignore_version = true,
             "-h" | "--help" => {

@@ -1,6 +1,10 @@
 """Check the runtime audio layer against an extracted library: every file it builds from audio.rpf
 must be byte-identical to the file the extraction wrote.
 
+radio_extract writes its audio files with the same Rust code, so a library it made matches by
+construction. This check is for libraries made by an older version (the Python extraction), and for
+changes to the audio code: run it against a library extracted before the change.
+
 Usage (after `cargo build --release` in runtime/):
   python -I runtime/check_against_library.py <game folder> <library> [--every N] [--kind songs|clips|mixes|shared|podcasts]
 
@@ -15,7 +19,7 @@ import os
 import sys
 import time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'server', 'extract'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'server'))
 import audio_runtime  # noqa: E402
 
 

@@ -7,7 +7,8 @@
 //! (see check_against_library.py), so the player can't tell the two modes apart.
 //!
 //! The server loads this as a C library (radio_runtime.dll) through Python's ctypes. The C
-//! functions are at the bottom of this file; server/extract/audio_runtime.py is their Python side.
+//! functions are at the bottom of this file; server/audio_runtime.py is their Python side. The
+//! extraction (runtime/extract, radio_extract.exe) links this crate and writes its files with it.
 //! Every function is safe to call from several threads at once.
 
 // The C functions share one safety contract, written once above them.
@@ -27,7 +28,7 @@ use std::path::Path;
 pub use error::{Error, Result};
 pub use source::Source;
 
-/// Gap between the parts of a joined podcast episode: 30 frames of 20 ms (build_podcasts.py).
+/// Gap between the parts of a joined podcast episode: 30 frames of 20 ms (as radio_extract joins them).
 const GAP_FRAMES: usize = 30;
 /// One 20 ms stereo CELT frame of digital silence.
 const SILENCE: [u8; 3] = [0xFC, 0xFF, 0xFE];
@@ -159,7 +160,7 @@ impl Runtime {
     }
 
     /// Several sources joined into one stereo file with 0.6 s of silence between them: a podcast
-    /// episode as build_podcasts.py writes it.
+    /// episode as radio_extract writes it.
     pub fn render_joined(&self, parts: &[Src]) -> Result<Vec<u8>> {
         let mut w = ogg::Writer::new(2, 1, 1, &[], 0)?;
         for (k, &src) in parts.iter().enumerate() {

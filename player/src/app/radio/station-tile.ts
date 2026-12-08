@@ -14,7 +14,7 @@ const STYLES = ['block', 'badge', 'stripe', 'paper', 'split'] as const;
 
 /**
  * Artwork for a station tile: the station's logo extracted from the game when there is one
- * (server/extract/export_logos.py), otherwise a typographic card built from its name and folder, with hue,
+ * (written by the extraction, runtime/extract/src/logos), otherwise a typographic card built from its name and folder, with hue,
  * layout and accent all coming from a hash of the slug.
  */
 @Component({

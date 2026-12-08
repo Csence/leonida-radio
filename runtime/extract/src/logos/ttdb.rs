@@ -1,4 +1,5 @@
-//! Textures out of a TTDB texture pack (data/ttdb/*/*.ttpf, magic RDS5): ttdb_textures.py.
+//! Textures out of a TTDB texture pack (data/ttdb/*/*.ttpf, magic RDS5), as ttdb_textures.py of the
+//! Python extraction read them.
 //!
 //! Layout, as worked out from ttdb_ui.ttpf (the chunk table and index fields as read by bcpack-rs,
 //! https://github.com/Ahmet-Dedeler/bcpack-rs):
@@ -172,6 +173,7 @@ impl Pack {
         let mut out = None;
         if matches!(c.codec, CODEC_ZLIB | CODEC_STORED | CODEC_BCPACK_BC7) {
             let data = self.src.read_at(c.off, c.size)?;
+            crate::util::pace(data.len());
             out = match c.codec {
                 CODEC_ZLIB => match inflate(&data, true, None) {
                     Some(z) => Some(z.data),

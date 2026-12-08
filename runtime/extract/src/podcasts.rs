@@ -1,4 +1,5 @@
-//! build_podcasts.py: join each podcast episode's segments into one continuous Ogg Opus file.
+//! Join each podcast episode's segments into one continuous Ogg Opus file (build_podcasts.py of
+//! the Python extraction it replaced (in the git history)).
 //!
 //! Reads podcasts.json (the one shipped in content/, or the library's own copy once there is one):
 //!   {"shows": [{"id", "name", "station", "episodes": [{"id", "title", "segments": [file, ...]}]}]}
@@ -27,7 +28,7 @@ const SILENCE: [u8; 3] = [0xFC, 0xFF, 0xFE];
 
 /// Audio packets of an Ogg Opus file (OpusHead and OpusTags left out): oggopus.read_packets.
 fn read_packets(path: &Path) -> Result<Vec<Vec<u8>>, Fail> {
-    let data = fs::read(path)?;
+    let data = crate::util::read_paced(path)?;
     let mut packets = Vec::new();
     let mut cur = Vec::new();
     let mut p = 0;

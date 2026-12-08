@@ -1,4 +1,5 @@
-//! parse_titles.py: the radio text table in data.rpf, song title and artist for every track ID.
+//! The radio text table in data.rpf: song title and artist for every track ID (parse_titles.py of
+//! the Python extraction it replaced (in the git history)).
 //!
 //! The game's text tables are PRD0 resources stored as zlib pages (a 2-byte zlib header, at any
 //! offset). The radio table is two pages: a 64 KB hash map, then a pool of NUL-separated UTF-8

@@ -1,4 +1,4 @@
-//! export_station.py and export_pool.py: write each station's songs, DJ lines, idents and ads (and
+//! Port of export_station.py and export_pool.py of the Python extraction: write each station's songs, DJ lines, idents and ads (and
 //! the shared ad and news pools) as Ogg Opus files, and stations.json, which lists them.
 //!
 //! The audio files are the ones the runtime layer builds (radio_runtime::Runtime::render), so the
@@ -36,6 +36,7 @@ fn opus_mapping_family(head: &[u8]) -> Option<u8> {
 impl Exporter<'_> {
     fn write(&self, path: &Path, src: Src) -> Result<()> {
         let bytes = self.rt.render(src)?;
+        crate::util::pace(bytes.len());
         write_atomic(path, &bytes)?;
         Ok(())
     }
@@ -48,11 +49,13 @@ impl Exporter<'_> {
             if nch < 2 {
                 return Ok(()); // one channel: nothing a layered export could have got wrong
             }
-            let head = fs::read(path)?;
+            let mut head = Vec::with_capacity(512);
+            std::io::Read::read_to_end(&mut std::io::Read::take(fs::File::open(path)?, 512), &mut head)?;
             if opus_mapping_family(&head) != Some(1) {
                 return Ok(());
             }
             let bytes = self.rt.render(Src::Stream(off))?;
+            crate::util::pace(bytes.len());
             if opus_mapping_family(&bytes) == Some(1) {
                 return Ok(()); // a genuine two-channel stream: already right
             }

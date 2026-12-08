@@ -1,12 +1,12 @@
-//! AWC audio containers inside audio.rpf, as the extraction reads them (server/extract/awc.py,
-//! awcstream.py and catalog2.py). The two kinds the player uses:
+//! AWC audio containers inside audio.rpf, as the extraction (radio_extract) reads them. Ported from
+//! awc.py, awcstream.py and catalog2.py of the Python extraction. The two kinds the player uses:
 //!
 //! * **Streamed** containers (songs, idents, ads, news, mixes, talk): one stream of interleaved
 //!   blocks, each holding a run of 0x800-byte pages per channel. A page is a list of
 //!   length-prefixed (u16) Opus packets; a zero length pads to the next page.
 //! * **Banks** (DJ lines): many short streams, each one a packed list of length-prefixed packets.
 //!   A bank clip is addressed by its index among the streams that have both a format (0x76) and a
-//!   data (0x55) chunk, the same numbering catalog2.py gives them.
+//!   data (0x55) chunk, the same numbering catalog2.json gives them.
 use crate::error::{bad, u16_at, u32_at, u64_at, Result};
 use crate::source::Source;
 

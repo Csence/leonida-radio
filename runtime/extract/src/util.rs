@@ -112,3 +112,61 @@ impl From<radio_runtime::Error> for Fail {
         Fail::failed(e.to_string())
     }
 }
+
+// ---- going easy on the disk --------------------------------------------------------------------
+
+/// Bytes per second the game files may be read at, if limited (--max-mbps).
+static LIMIT: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+/// When pacing started, and the bytes charged since.
+static PACED: std::sync::Mutex<Option<(std::time::Instant, f64)>> = std::sync::Mutex::new(None);
+/// A read counts as at least this much, so many small reads are slowed down too: on a hard disk a
+/// seek costs about as much as reading this many bytes.
+const MIN_READ_COST: usize = 256 << 10;
+
+/// Limit reading to about `mb_per_s` MB/s from now on.
+pub fn set_read_limit(mb_per_s: f64) {
+    if mb_per_s > 0.0 {
+        let _ = LIMIT.set(mb_per_s * 1e6);
+    }
+}
+
+/// Count a read of `bytes` against the limit, and wait as long as it takes to stay under it. Time
+/// spent on other work isn't saved up: at most a second's worth of reading can follow at full speed.
+pub fn pace(bytes: usize) {
+    let Some(&limit) = LIMIT.get() else {
+        return;
+    };
+    let now = std::time::Instant::now();
+    let wait = {
+        let mut st = PACED.lock().unwrap();
+        let (start, charged) = st.get_or_insert((now, 0.0));
+        let due = *start + std::time::Duration::from_secs_f64(*charged / limit);
+        if now > due + std::time::Duration::from_secs(1) {
+            *start = now - std::time::Duration::from_secs(1);
+            *charged = 0.0;
+        }
+        *charged += bytes.max(MIN_READ_COST) as f64;
+        let due = *start + std::time::Duration::from_secs_f64(*charged / limit);
+        due.saturating_duration_since(now)
+    };
+    if !wait.is_zero() {
+        std::thread::sleep(wait);
+    }
+}
+
+/// A whole file, read in 8 MB pieces under the limit.
+pub fn read_paced(path: &Path) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut f = fs::File::open(path)?;
+    let mut out = Vec::with_capacity(f.metadata()?.len() as usize);
+    let mut buf = vec![0u8; 8 << 20];
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        out.extend_from_slice(&buf[..n]);
+        pace(n);
+    }
+    Ok(out)
+}

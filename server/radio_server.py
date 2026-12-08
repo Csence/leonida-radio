@@ -13,7 +13,7 @@ player uses to check for, and run, the extraction from the game files:
 Audio modes (radio.config.json "audioMode"):
   extract   audio files are read from the library, where the extraction wrote them
   runtime   nothing is extracted: each audio file the player asks for is built in memory from the
-            game's audio.rpf by the Rust runtime layer (runtime/, through extract/audio_runtime.py),
+            game's audio.rpf by the Rust runtime layer (runtime/, through audio_runtime.py),
             byte-identical to the extracted file, and kept in a small cache
 
 Where requests are served from:
@@ -38,7 +38,7 @@ from urllib.parse import unquote, urlparse
 
 import paths
 import audio_runtime
-import extract_all
+import library
 
 LOCAL_HOSTS = {'localhost', '127.0.0.1', '[::1]', '::1'}
 LIBRARY = paths.DEFAULT_LIBRARY   # set by serve()
@@ -75,7 +75,7 @@ def save_config(cfg):
 
 def audio_mode(cfg=None):
     mode = (cfg if cfg is not None else load_config()).get('audioMode')
-    return mode if mode in extract_all.AUDIO_MODES else 'extract'
+    return mode if mode in library.AUDIO_MODES else 'extract'
 
 
 def settings_snapshot():
@@ -83,7 +83,7 @@ def settings_snapshot():
     lib = audio_runtime.load()
     return {
         'audioMode': audio_mode(cfg),
-        'modeChosen': cfg.get('audioMode') in extract_all.AUDIO_MODES,
+        'modeChosen': cfg.get('audioMode') in library.AUDIO_MODES,
         'gameDir': cfg.get('gameDir', ''),
         'libraryDir': LIBRARY,
         'runtime': {'available': lib is not None, 'version': audio_runtime.version(),
@@ -167,11 +167,17 @@ class Job:
                 with self.lock:
                     self.log.append(line)
         code = proc.wait()
+        lib = None
+        if code == 0:   # radio_extract finished: is everything the player needs there now?
+            lib = library.check_library(LIBRARY, paths.CONTENT, self.mode, self.game_dir)
         with self.lock:
             if self.state == 'cancelled':
                 pass
-            elif code == 0:
+            elif code == 0 and lib['complete']:
                 self.state = 'done'
+            elif code == 0:
+                self.state = 'failed'
+                self.error = library.incomplete_error(lib)
             else:
                 self.state = 'failed'
                 if not self.error:
@@ -223,16 +229,16 @@ class RuntimeAudio:
 
     def _lookup(self, rel):
         stations = os.path.join(LIBRARY, 'stations.json')
-        podcasts = extract_all.content_file(LIBRARY, paths.CONTENT, 'podcasts.json')
+        podcasts = library.content_file(LIBRARY, paths.CONTENT, 'podcasts.json')
         try:
             key = tuple((p, os.stat(p).st_mtime_ns) for p in (stations, podcasts))
         except OSError:
             return None
         with self.lock:
             if key != self.index_key:
-                manifest = extract_all._load(stations, {})
-                index = extract_all.runtime_sources(manifest)
-                for show in extract_all._load(podcasts, {}).get('shows', []):
+                manifest = library.load(stations, {})
+                index = library.runtime_sources(manifest)
+                for show in library.load(podcasts, {}).get('shows', []):
                     for ep in show['episodes']:
                         segs = ep.get('segments') or []
                         if ep.get('file') and segs and all(s in index for s in segs):
@@ -244,7 +250,7 @@ class RuntimeAudio:
         with self.lock:
             if self.archive and self.archive[0] == game_dir:
                 return self.archive[1]
-        problem = extract_all.runtime_problem(LIBRARY, game_dir)
+        problem = library.runtime_problem(LIBRARY, game_dir)
         if problem:
             raise audio_runtime.RuntimeError_(problem['message'])
         arc = audio_runtime.Archive(os.path.join(game_dir, 'audio.rpf'))
@@ -410,7 +416,7 @@ class Handler(SimpleHTTPRequestHandler):
         cfg = load_config()
         new = dict(cfg)
         if 'audioMode' in body:
-            if body['audioMode'] not in extract_all.AUDIO_MODES:
+            if body['audioMode'] not in library.AUDIO_MODES:
                 return self._json({'error': {'code': 'bad_request', 'message': 'Unknown audio mode.'}}, 400)
             new['audioMode'] = body['audioMode']
         if 'gameDir' in body:
@@ -435,9 +441,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({'error': {'code': 'game_dir_missing',
                                          'message': 'Enter the folder where the game is installed.'}}, 400)
         game_dir = os.path.abspath(os.path.expanduser(game_dir))
-        game = extract_all.check_game(game_dir)
+        game = library.check_game(game_dir)
         cfg = load_config()
-        if body.get('audioMode') in extract_all.AUDIO_MODES and not JOB.running():
+        if body.get('audioMode') in library.AUDIO_MODES and not JOB.running():
             cfg['audioMode'] = body['audioMode']
         mode = audio_mode(cfg)
         if mode == 'runtime' and not audio_runtime.load():
@@ -559,10 +565,10 @@ class Server(ThreadingHTTPServer):
         super().server_bind()
 
 
-def make_server(port, library):
+def make_server(port, library_dir):
     """Bind the server (raises OSError if the port is taken)."""
     global LIBRARY
-    LIBRARY = os.path.abspath(library)
+    LIBRARY = os.path.abspath(library_dir)
     os.makedirs(LIBRARY, exist_ok=True)
     httpd = Server(('127.0.0.1', port), Handler)
     httpd.daemon_threads = True
@@ -571,7 +577,7 @@ def make_server(port, library):
 
 def library_status():
     cfg = load_config()
-    return extract_all.check_library(LIBRARY, paths.CONTENT, audio_mode(cfg), cfg.get('gameDir', ''))
+    return library.check_library(LIBRARY, paths.CONTENT, audio_mode(cfg), cfg.get('gameDir', ''))
 
 
 def status():
@@ -583,5 +589,5 @@ def status():
            'settings': settings_snapshot()}
     # Only look for the game when something is missing.
     if not lib['complete']:
-        out['game'] = extract_all.check_game(game_dir) if game_dir else None
+        out['game'] = library.check_game(game_dir) if game_dir else None
     return out

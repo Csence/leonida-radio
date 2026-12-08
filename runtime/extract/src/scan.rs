@@ -1,4 +1,5 @@
-//! One pass over audio.rpf that finds both what scan_nested.py and scan_awc.py found:
+//! One pass over audio.rpf that finds both what scan_nested.py and scan_awc.py of the Python
+//! extraction found:
 //!
 //! * every nested RPF9 archive header ('9FPR' at a 4 KB boundary), written to nested_rpf.json as
 //!   [offset, toc_size_field, field2, field3, hash];
@@ -48,6 +49,7 @@ pub fn scan(src: &Source, progress: &mut dyn FnMut(f64, &str)) -> std::io::Resul
     while base < size {
         // 3 bytes more, so an 'ADAT' that crosses into the next chunk is still found here.
         let buf = src.read_at(base, CHUNK + 3)?;
+        crate::util::pace(buf.len());
         if buf.is_empty() {
             break;
         }
@@ -95,6 +97,7 @@ fn bytes_at(src: &Source, buf: &[u8], base: u64, abs: u64, len: usize) -> std::i
         let r = rel as usize;
         return Ok(buf[r..r + len].to_vec());
     }
+    crate::util::pace(len);
     src.read_at(abs, len)
 }
 

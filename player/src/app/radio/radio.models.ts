@@ -145,7 +145,7 @@ export interface RuleTable {
 /** Which list the selector shows: radio stations, or podcasts and long-form mixes. */
 export type Band = 'radio' | 'demand';
 
-/** podcasts.json (server/extract/build_podcasts.py fills in the episode files): talk segments joined into whole episodes. */
+/** podcasts.json (the extraction fills in the episode files): talk segments joined into whole episodes. */
 export interface Chapter {
   part: number;
   start: number;

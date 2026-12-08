@@ -1,5 +1,5 @@
-//! build_defs.py: group the catalogued AWC containers into stations using the nested RPF9 archive
-//! boundaries.
+//! Group the catalogued AWC containers into stations using the nested RPF9 archive boundaries
+//! (build_defs.py of the Python extraction it replaced (in the git history)).
 //!
 //! Each radio station in audio.rpf is its own nested archive: streamed songs (with trackid + dj
 //! markers), short streamed clips, and one Opus speech bank of DJ lines. Small archives that follow
