@@ -7,13 +7,13 @@ These are the technical notes behind the extraction and the player: how the game
 1. **`audio.rpf` is an RPF9 archive** (magic `RPF9`, written `9FPR` on disk).
    - Its file table (TOC) is encrypted, so file names aren't readable.
    - The files themselves aren't encrypted. Everything is carved straight out of the archive without decrypting anything.
-2. **Nested archives.** `audio.rpf` holds 104 nested RPF9 archives (`server/extract/scan_nested.py` finds every 4 KB-aligned `9FPR` header). The TOC-size field in each header grows by exactly 48 bytes per file. **Each radio station is one nested archive** containing:
+2. **Nested archives.** `audio.rpf` holds 104 nested RPF9 archives (`runtime/extract/src/scan.rs` finds every 4 KB-aligned `9FPR` header). The TOC-size field in each header grows by exactly 48 bytes per file. **Each radio station is one nested archive** containing:
    - its songs (streamed AWC containers),
    - its short clips (idents, DJ solos, promos),
    - one speech bank holding its DJ lines.
 
-   Small archives right after a station hold add-on songs and DJ lines for that station, and are merged into it (`server/extract/build_defs.py`).
-3. **AWC containers.** This is GTA V's AWC layout (`server/extract/awc.py`, `server/extract/awcstream.py`) with three additions:
+   Small archives right after a station hold add-on songs and DJ lines for that station, and are merged into it (`runtime/extract/src/defs.rs`).
+3. **AWC containers.** This is GTA V's AWC layout (`runtime/src/awc.rs`) with three additions:
    - flag `0x20`: a u32 plus a table of full 32-bit name hashes, placed before the 29-bit ID table,
    - flag `0x40`: an extra u32 after the header,
    - codec `0x0b`: **Opus**.
@@ -22,7 +22,7 @@ These are the technical notes behind the extraction and the player: how the game
    - Songs are single stereo-coded streams.
    - DJ lines are mono.
 
-   `server/extract/oggopus.py` rewraps the packets into standard Ogg Opus without re-encoding, so the audio is bit-exact.
+   `runtime/src/ogg.rs` rewraps the packets into standard Ogg Opus without re-encoding, so the audio is bit-exact.
 4. **Song markers (chunk `0xBD`).** These are what make the show work. Each song carries:
    - `trackid` (the track's ID number),
    - `dj` markers with values `intro_start` / `intro_end` and `outro_start` / `outro_end`. These are the windows where the DJ is allowed to talk over the music.
@@ -58,6 +58,31 @@ All in the library folder (`library\` next to `RadioPlayer.exe`).
 | `logos/` | Station logos and podcast covers from the game's UI textures |
 | `stations.json` | Manifest the player reads: song markers, clip lists, shared pools, source offsets |
 | `track_titles.json` | Title and artist of each track ID, from the game's text table in `data.rpf` |
+
+## Playing from the game files
+
+In this mode (`"audioMode": "runtime"` in `radio.config.json`) the library has no audio files. The server builds each one from `audio.rpf` when the player asks for it, so the player's requests and the manifests are the same in both modes.
+
+**Setting up** is `radio_extract --mode runtime`. It runs the same steps as an extraction, with three differences:
+- **Steps 5 and 6** write `stations.json` but no audio files. Every entry already records where its audio is: `src` is the container's offset in `audio.rpf` (`"0x113d76000"`), or a bank's offset and the clip's index (`"0x116a32000:12"`).
+- **Step 9** doesn't join podcast episodes. It works out each episode's `dur` and `chapters` by counting the samples of its parts through the runtime layer, which gives the same numbers as joining them.
+- **The disk check** asks for 0.5 GB instead of 6 GB.
+
+**The runtime layer** is `runtime/src/`, a Rust library (`radio_runtime.dll`) that uses only the standard library. `server/audio_runtime.py` loads it with ctypes. The extraction (`runtime/extract/`) links the same crate and writes its audio files with `render` and `render_joined`, so the two modes can't drift apart. The code was ported from the Python extraction it replaced (in the git history):
+
+| Rust | Python it was ported from | What it does |
+|---|---|---|
+| `awc.rs` `read_streamed`, `channel_packets` | `awcstream.read_container`, `channel_packets` | A streamed container's blocks, pages and packets, per channel |
+| `awc.rs` `bank_clip_packets` | `catalog2.bank_packets`, `export_bank_stream` | One clip of a speech bank. Clips are numbered among the streams that have both a 0x76 and a 0x55 chunk, as in `catalog2.json` |
+| `lib.rs` `render` | `export_station.export_stream`, `awcstream.write_ogg` | The music layer of layered containers, the first two channels, and mapping family 0 (mono or stereo) or 1 (two mono streams) |
+| `lib.rs` `render_joined` | `build_podcasts.build_episode` | Podcast episodes: the parts with 0.6 s of silent frames between them |
+| `ogg.rs` | `oggopus.py` | Ogg pages of 50 packets, the same serial number, tags and CRC, and self-delimited framing |
+
+**The result is byte-identical.** `runtime/check_against_library.py` builds every file a library lists and compares it with the extracted one. Against a library made by the Python extraction, all 6,168 files match on the supported build (5.4 GB, built in about three minutes). Building a 4 MB song takes about 15 ms once its bytes are in the disk cache. The first time, reading from disk dominates: about 0.3 s for a 16 MB talk segment on the test machine.
+
+**Serving.** For a library path in `stations.json`, or a podcast episode in `podcasts.json`, `radio_server.py` asks the runtime layer for the file and answers with it, Range requests included. The last 384 MB of built files stay in memory, because `<audio>` asks for a podcast in many small ranges. Reads go by offset (`seek_read`), so requests can be served at the same time.
+
+**Safety checks.** The runtime layer reads `audio.rpf` at fixed offsets, so a different file would give garbage. The server only serves when `audio.rpf` has the size and modification time recorded in `data/extract_state.json` when it was scanned. Otherwise the setup screen says the game changed and offers to set up again. The same happens when the game folder can't be found, or the runtime layer can't be loaded.
 
 ## How the game schedules radio
 
@@ -234,11 +259,11 @@ Talk stations use `talkProgramme()`. A station with known shows rotates through 
 
 - **`station_names.json`:** the display names, keyed by folder. They were found by transcribing each station's idents locally and checked against the game credits. Archive order is alphabetical by station name, and song counts match the credits.
 - **`data/credits_radio.json`** (extracted): every station's credited songs (title, artist, writers, publisher, label) and hosts.
-  - **Parsing:** `server/extract/parse_credits.py` parses it from the game's credits file.
+  - **Parsing:** `runtime/extract/src/credits.rs` parses it from the game's credits file.
   - **Where that file is:** file *data* in RPF9 archives is raw DEFLATE, and the credits are stored unencrypted, so they're inflated straight out of `data.rpf` at their offset, file table or not.
 - **`station_credits.json`:** links each folder to its credits section. The now-playing panel shows the station's song list.
 - **`track_titles.json`** (extracted): track ID → title and artist, from the game's own text table. The player shows these in place of the track number.
-  - **Parsing:** `server/extract/parse_titles.py` reads it. The format is in its docstring.
+  - **Parsing:** `runtime/extract/src/titles.rs` reads it. The format is in its module comment.
   - **Where it is:** the game's text tables are PRD0 resources stored as zlib pages in `data.rpf`, each with a 2-byte zlib header, at any offset. Carving only raw DEFLATE at 16-byte steps misses them, which is why they were taken to be encrypted.
   - **Layout:** the radio table is a hash-map page (at file offset `0x1c1c010`) followed by a pool of strings. Its keys are joaat hashes of `<track id>S` (the title) and `<track id>A` (the artist).
   - **Languages:** the table appears once per language, and the first copy is English. For another game build, the reader scans for the first table that names at least 500 tracks.
@@ -257,7 +282,7 @@ The talk segments are joined into whole episodes.
 
 **How episodes are put together:**
 - **Grouping:** `podcasts.json` lists each show and its episodes, as ordered segment files. Episodes were grouped by their spoken intros and sign-offs, from transcripts of the start and end of every segment.
-- **Joining:** `server/extract/build_podcasts.py` copies each episode's segments' Opus packets into one file, with 0.6 s of silent frames between parts, and records each episode's length and part start times in `podcasts.json`. No re-encoding.
+- **Joining:** `runtime/extract/src/podcasts.rs` copies each episode's segments' Opus packets into one file, with 0.6 s of silent frames between parts, and records each episode's length and part start times in `podcasts.json`. No re-encoding.
 
 **Shows:**
 - **The Wipe:** Ask Dr. Nita (4 episodes), She Got Assets (4), El Otro Lado (2).
@@ -270,7 +295,7 @@ The talk segments are joined into whole episodes.
 
 Some stations play long mixes and DJ sets as single programmes, not as part of their song rotation.
 
-- **Which ones:** `MIXES` in `server/extract/build_defs.py` lists them by stream offset, with their titles and their parts in play order:
+- **Which ones:** `mixes()` in `runtime/extract/src/defs.rs` lists them by stream offset, with their titles and their parts in play order:
   - Worldwide FM: Gilles Peterson mix
   - Radio On-U: reggae mix
   - The Sniper of La Perle: Michael Brun mix
@@ -282,37 +307,31 @@ Some stations play long mixes and DJ sets as single programmes, not as part of t
 
 ## Station logos
 
-`server/extract/export_logos.py` exports the logos from the UI texture pack `data/ttdb/ui/ttdb_ui.ttpf`.
+`runtime/extract/src/logos/mod.rs` exports the logos from the UI texture pack `data/ttdb/ui/ttdb_ui.ttpf`.
 - **What it writes:** station logos at the texture's own size, podcast covers in `logos/podcasts/`, and in `logos/extra/` logos for stations that have no folder yet.
-- **How they were found:** by eye, from contact sheets of every decodable texture. The Sniper of La Perle's cover (texture 639) and The Vault's logo (texture 4381) were found by matching a screenshot against every texture with `research/tools/find_logo.py`. The texture numbers are in `export_logos.py`.
+- **How they were found:** by eye, from contact sheets of every decodable texture. The Sniper of La Perle's cover (texture 639) and The Vault's logo (texture 4381) were found by matching a screenshot against every texture with `research/tools/find_logo.py`. The texture numbers are in `logos/mod.rs`.
 
-To browse the textures yourself:
+To look at textures yourself, write them as PNG by number:
 
 ```powershell
-python -I server\extract\ttdb_textures.py <game>\data\ttdb\ui\ttdb_ui.ttpf sheet <outdir> --min 256
+runtime\target\release\radio_extract.exe dump-textures <game>\data\ttdb\ui\ttdb_ui.ttpf <outdir> 4381 639
 ```
 
-**The pack format (`RDS5`):** the whole layout is in the docstring of `server/extract/ttdb_textures.py`.
+**The pack format (`RDS5`):** the whole layout is in the module comment of `runtime/extract/src/logos/ttdb.rs`.
 - **Not encrypted.** A chunk table points at compressed chunks, each with a codec tag.
 - **zlib chunks** (`0x20`) are about two thirds of the UI pack, and hold almost every logo.
 - **BCPack chunks** hold the rest. BCPack is the Xbox Series texture compression, an rANS entropy coder over BC blocks, with one codec per format: `0x04` BC1, `0x0C` BC3, `0x10` BC4, `0x14` BC5, `0x1C` BC7.
-  - `server/extract/bcpack.py` decodes BC7, adapted from [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs). It matches bcpack-rs byte for byte on all 915 BC7 chunks of the UI pack.
+  - `runtime/extract/src/logos/bcpack.rs` decodes BC7, adapted from [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs). Its Python predecessor matched bcpack-rs byte for byte on all 915 BC7 chunks of the UI pack, and the Rust port gives the same pixels on every logo.
   - The Vault's logo is in a BC7 BCPack chunk, so it's decoded. The other BCPack codecs aren't handled, and textures in them are skipped.
 - **The texture index (`ETPF`)** starts at the offset in the header, `u32 @ 0x10` × 256. Each texture has a descriptor (size, format: BC1, BC3 or BC7, and offset in the unpacked data) and an 8-byte name hash. Texture numbers are positions in this index, counted from its first entry.
-- **Chunk entries** are two u32 words each. The first holds the packed offset (in 256-byte units), the codec and bits of the unpacked offset. The second holds the rest of the unpacked offset, in 4 KB units. The exact bit layout is in the docstring of `ttdb_textures.py`.
+- **Chunk entries** are two u32 words each. The first holds the packed offset (in 256-byte units), the codec and bits of the unpacked offset. The second holds the rest of the unpacked offset, in 4 KB units. The exact bit layout is in the module comment of `logos/ttdb.rs`.
 - **Blocks are swizzled.** Blocks are stored in 4 KB tiles, and the whole texture is laid out by a bit pattern that depends on its size. Patterns are worked out for 128, 256 and 512 squares. Other sizes use the 4 KB tile layout.
 
 ## Research
 
 Station names, podcast episodes and the few known song titles were worked out by transcribing the extracted audio locally (speech-to-text on idents, on the start and end of talk segments, and on song lyrics). Those tools and their transcripts aren't part of this repository: the transcripts are game dialogue and lyrics, and the results are already in `station_names.json`, `podcasts.json` and `track_titles.json`.
 
-Two tools in `server/extract/` are useful for looking around beyond what the player needs:
-
-| Tool | What it does |
-|---|---|
-| `server/extract/ttdb_textures.py` | Contact sheets and single textures from a TTDB pack |
-| `server/extract/bcpack.py` | Decodes one BCPack BC7 chunk to BC7 blocks |
-| `server/extract/catalog.py` | An older, streams-only version of the catalog (its joaat and marker helpers are still used) |
+`radio_extract dump-textures <pack.ttpf> <out dir> <texture number> ...` writes single textures from a TTDB pack as PNG, which is useful for looking around beyond what the player needs. The Python extraction this replaced (in the git history) also had `ttdb_textures.py`, which draws contact sheets of a whole pack.
 
 ## Open questions
 

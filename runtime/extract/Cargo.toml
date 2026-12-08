@@ -1,0 +1,23 @@
+[package]
+name = "radio_extract"
+version = "0.1.0"
+edition = "2021"
+description = "Extraction for the Leonida Radio Player: reads the radio out of the game files into the library folder."
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "radio_extract"
+path = "src/main.rs"
+
+[dependencies]
+radio_runtime = { path = ".." }
+# JSON for the manifests and caches, keeping key order and exact floats.
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+# zlib/DEFLATE: credits and titles in data.rpf, texture chunks, PNG output. Pure Rust backend.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+serde = { version = "1", features = ["derive"] }
+# Ordered maps (station clip lists keep build_defs' key order); already a serde_json dependency.
+indexmap = { version = "2", features = ["serde"] }
+# Fast byte search for the 'ADAT' scan; already a serde_json dependency.
+memchr = "2"

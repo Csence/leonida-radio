@@ -1,10 +1,11 @@
 """Radio Player: start the local server and open the player in the browser.
 
   RadioPlayer.exe [--port 8770] [--game <game folder>] [--library <folder>] [--no-browser]
-  RadioPlayer.exe --extract ...     run the extraction on its own (see server/extract/extract_all.py)
+  RadioPlayer.exe --extract ...     run the extraction on its own (see run_extract below)
 
-From source, run `python server/main.py` with the same arguments (needs numpy and Pillow, and the
-player built into build/web by `npm --prefix player run build`).
+From source, run `python server/main.py` with the same arguments. It needs the player built into
+build/web (`npm --prefix player run build`) and the Rust part built
+(`cargo build --release --manifest-path runtime/Cargo.toml`).
 
 Extracted audio goes to the library folder: library\\ next to the exe unless --library says
 otherwise. Settings (the game folder, a different library) are remembered in radio.config.json
@@ -21,7 +22,6 @@ import webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, 'extract'))
 
 import paths  # noqa: E402
 
@@ -86,10 +86,74 @@ def hold_lock():
 
 
 def run_extract(argv):
-    import extract_all
+    """The extraction on its own, from the command line:
+
+      --extract --game <game folder> [--library <folder>] [--mode extract|runtime] [--json] [--ignore-version]
+      --extract --check                     report what's extracted, as JSON
+      --extract --check-game <game folder>  report which game files are found
+
+    The extraction itself is radio_extract (runtime/extract), run with the saved settings as defaults.
+    With --json its progress lines ('@@' and a JSON object) are passed on, and the final "done" line
+    gets the library check added. Exit codes: 0 done, 1 failed or still incomplete, 2 game files not
+    found, 3 different game version, 4 not enough disk space.
+    """
+    import subprocess
+    import library
     import radio_server
     cfg = radio_server.load_config()
-    return extract_all.main(argv, library=library_dir(cfg), content=paths.CONTENT)
+    ap = argparse.ArgumentParser(prog='extract', description='Extract the radio from your copy of the game.')
+    ap.add_argument('--game', default=cfg.get('gameDir') or None,
+                    help='the game folder (holds audio.rpf, data.rpf and data/ttdb)')
+    ap.add_argument('--library', default=library_dir(cfg), help='the folder to extract into')
+    ap.add_argument('--content', default=paths.CONTENT, help="the folder with the player's own JSON files")
+    ap.add_argument('--json', action='store_true', help='print progress as @@{json} lines')
+    ap.add_argument('--ignore-version', action='store_true', help='extract even if the game files are a different version')
+    ap.add_argument('--mode', choices=library.AUDIO_MODES, default=radio_server.audio_mode(cfg),
+                    help='extract: write the audio files; runtime: prepare for playing from the game files')
+    ap.add_argument('--max-mbps', type=float, help='read the game files at most this fast (MB/s), to go easy on a hard disk')
+    ap.add_argument('--check', action='store_true', help='print what is extracted, as JSON, and exit')
+    ap.add_argument('--check-game', metavar='DIR', help='print which game files are in DIR, as JSON, and exit')
+    ap.add_argument('--parent-pid', type=int, help=argparse.SUPPRESS)
+    a = ap.parse_args(argv)
+    if a.check_game:
+        print(json.dumps(library.check_game(os.path.abspath(a.check_game)), indent=1))
+        return 0
+    out, content = os.path.abspath(a.library), os.path.abspath(a.content)
+    game = os.path.abspath(a.game) if a.game else None
+    if a.check:
+        print(json.dumps(library.check_library(out, content, a.mode, game), indent=1))
+        return 0
+    if not game:
+        ap.error('--game is required: the folder that holds audio.rpf')
+    cmd = paths.worker_command('--game', game, '--library', out, '--content', content, '--mode', a.mode)
+    cmd += [flag for flag, on in (('--json', a.json), ('--ignore-version', a.ignore_version)) if on]
+    if a.max_mbps:
+        cmd += ['--max-mbps', str(a.max_mbps)]
+    if a.parent_pid:
+        cmd += ['--parent-pid', str(a.parent_pid)]
+    if not os.path.isfile(cmd[0]):
+        print(f'The extraction program is missing: {cmd[0]}', file=sys.stderr)
+        return library.EXIT_FAILED
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', bufsize=1)
+    done = False
+    for line in proc.stdout:
+        if line.startswith('@@') and json.loads(line[2:]).get('type') == 'done':
+            done = True
+            continue   # sent below, with the library check
+        sys.stdout.write(line)
+        sys.stdout.flush()
+    code = proc.wait()
+    if code != 0:
+        return code
+    lib = library.check_library(out, content, a.mode, game)
+    if a.json:
+        if done:
+            sys.stdout.write('@@' + json.dumps({'type': 'done', 'pct': 1, 'library': lib}) + '\n')
+        if not lib['complete']:
+            sys.stdout.write('@@' + json.dumps({'type': 'error', **library.incomplete_error(lib)}) + '\n')
+    else:
+        print('Everything the player needs is there.' if lib['complete'] else f"Still missing: {lib['missing']}")
+    return 0 if lib['complete'] else library.EXIT_FAILED
 
 
 def run_server(argv):
@@ -134,12 +198,18 @@ def run_server(argv):
     print('Radio player')
     print(f'  Player:   {url}')
     print(f'  Library:  {library}')
+    mode = radio_server.audio_mode()
+    print('  Audio:    ' + ('played from the game files (runtime layer ' + (radio_server.audio_runtime.version() or 'not available') + ')'
+                            if mode == 'runtime' else 'extracted files in the library'))
     print('\nClose this window to stop the radio player.\n', flush=True)
 
     def report():   # checking ~6,000 files can be slow on a busy disk, so it doesn't hold up the server
         lib = radio_server.library_status()
-        print('Audio: ' + ('all extracted' if lib['complete'] else
-                           f"{lib['missingCount']} files missing; the player will offer to extract them"), flush=True)
+        if lib['problem']:
+            print('Audio: ' + lib['problem']['message'], flush=True)
+        else:
+            print('Audio: ' + ('ready' if lib['complete'] else
+                               f"{lib['missingCount']} files missing; the player will offer to set them up"), flush=True)
     threading.Thread(target=report, daemon=True).start()
     if paths.FROZEN:
         hold_lock()

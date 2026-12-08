@@ -24,11 +24,18 @@ else:
 CONTENT = os.path.join(BUNDLE, 'content')
 CONFIG = os.path.join(HOME, 'radio.config.json')
 DEFAULT_LIBRARY = os.path.join(HOME, 'library')
-EXTRACT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'extract')
+EXTRACTOR_NAME = 'radio_extract.exe' if os.name == 'nt' else 'radio_extract'
+
+
+def extractor():
+    """The extraction program (Rust, runtime/extract): unpacked with the exe, or the cargo build from source."""
+    if FROZEN:
+        options = [os.path.join(BUNDLE, EXTRACTOR_NAME), os.path.join(HOME, EXTRACTOR_NAME)]
+    else:
+        options = [os.path.join(REPO, 'runtime', 'target', 'release', EXTRACTOR_NAME)]
+    return next((p for p in options if os.path.isfile(p)), options[0])
 
 
 def worker_command(*args):
-    """Command line that runs the extraction in a child process: the exe itself, or main.py."""
-    if FROZEN:
-        return [sys.executable, '--extract', *args]
-    return [sys.executable, '-u', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'main.py'), '--extract', *args]
+    """Command line that runs the extraction in a child process."""
+    return [extractor(), *args]

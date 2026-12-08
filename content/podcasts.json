@@ -1,5 +1,5 @@
 {
- "note": "Talk segments grouped into episodes by their spoken intros and sign-offs. Shows with a \"slug\" air on that radio station and play there; the rest are standalone podcasts. The episode files, lengths and part times are filled in by server/extract/build_podcasts.py.",
+ "note": "Talk segments grouped into episodes by their spoken intros and sign-offs. Shows with a \"slug\" air on that radio station and play there; the rest are standalone podcasts. The episode files, lengths and part times are filled in by the extraction (runtime/extract/src/podcasts.rs).",
  "shows": [
   {
    "id": "ask-dr-nita",

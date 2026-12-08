@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 
-/** One of the game files the extraction reads (server/extract/extract_all.py GAME_FILES). */
+/** One of the game files the extraction reads (server/library.py GAME_FILES). */
 export interface GameFile {
   path: string;
   what: string;
@@ -18,9 +18,35 @@ export interface GameCheck {
   versionOk: boolean;
 }
 
-/** What's extracted already (server/extract/extract_all.py check_library). */
+/**
+ * How the player gets the audio: copied out of the game into the library (extract), or built from the game's audio.rpf
+ * whenever it's played, by the Rust runtime layer (runtime). Saved in radio.config.json.
+ */
+export type AudioMode = 'extract' | 'runtime';
+
+/** Whether the Rust runtime layer (radio_runtime.dll) could be loaded. */
+export interface RuntimeInfo {
+  available: boolean;
+  version: string | null;
+  error: string | null;
+}
+
+/** The saved settings (server/radio_server.py settings_snapshot). */
+export interface Settings {
+  audioMode: AudioMode;
+  /** False until the user has picked a mode (the setup screen then asks). */
+  modeChosen: boolean;
+  gameDir: string;
+  libraryDir: string;
+  runtime: RuntimeInfo;
+}
+
+/** What's extracted already (server/library.py check_library). */
 export interface LibraryCheck {
+  mode: AudioMode;
   complete: boolean;
+  /** Runtime mode: why the audio can't be read from the game files (game folder gone, game updated, ...). */
+  problem: JobError | null;
   hasManifest: boolean;
   total: number;
   missingCount: number;
@@ -51,6 +77,7 @@ export interface Job {
   error: JobError | null;
   log: string[];
   gameDir: string | null;
+  mode: AudioMode | null;
   startedAt: number | null;
   finishedAt: number | null;
 }
@@ -60,6 +87,7 @@ interface Status {
   gameDir: string;
   game: GameCheck | null;
   job: Job;
+  settings: Settings;
 }
 
 /**
@@ -85,6 +113,7 @@ export class LibraryService {
   readonly refused = signal<JobError | null>(null);
   readonly gameDir = signal('');
   readonly busy = signal(false);
+  readonly settings = signal<Settings | null>(null);
 
   private poller?: ReturnType<typeof setInterval>;
 
@@ -111,10 +140,15 @@ export class LibraryService {
       this.phase.set('offline');
       return;
     }
-    const s = (await res.json()) as Status;
+    this.apply((await res.json()) as Status);
+  }
+
+  /** Move to the phase a status answer calls for. */
+  private apply(s: Status) {
     this.library.set(s.library);
     this.game.set(s.game);
     this.job.set(s.job);
+    this.settings.set(s.settings);
     if (!this.gameDir()) this.gameDir.set(s.job.gameDir || s.gameDir || '');
 
     if (s.job.state === 'running') {
@@ -126,6 +160,37 @@ export class LibraryService {
       this.phase.set('failed');
     } else {
       this.phase.set('missing');
+    }
+  }
+
+  /**
+   * Change and save settings. The answer carries the new status, so the phase follows at once: switching to runtime
+   * mode on a library that isn't prepared for it, for example, goes to the setup screen. Returns the refusal, if any.
+   */
+  async saveSettings(
+    patch: Partial<Pick<Settings, 'audioMode' | 'gameDir'>>,
+  ): Promise<JobError | null> {
+    this.busy.set(true);
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const body = (await res.json()) as { settings?: Settings; status?: Status; error?: JobError };
+      if (!res.ok || !body.status)
+        return body.error ?? { code: 'failed', message: `The server answered ${res.status}.` };
+      if (patch.gameDir !== undefined) this.gameDir.set(body.status.gameDir);
+      this.refused.set(null);
+      this.apply(body.status);
+      return null;
+    } catch {
+      return {
+        code: 'offline',
+        message: 'The radio player could not be reached. Is RadioPlayer.exe still running?',
+      };
+    } finally {
+      this.busy.set(false);
     }
   }
 
@@ -149,13 +214,16 @@ export class LibraryService {
         this.phase.set('extracting');
         this.poll();
       } else {
-        this.refused.set(body.error ?? { code: 'failed', message: `The server answered ${res.status}.` });
+        this.refused.set(
+          body.error ?? { code: 'failed', message: `The server answered ${res.status}.` },
+        );
         if (this.phase() === 'failed') this.phase.set('missing');
       }
     } catch {
       this.refused.set({
         code: 'offline',
-        message: 'The radio player could not be reached. Is RadioPlayer.exe still running? Closing its window stops it.',
+        message:
+          'The radio player could not be reached. Is RadioPlayer.exe still running? Closing its window stops it.',
       });
     } finally {
       this.busy.set(false);
@@ -165,7 +233,11 @@ export class LibraryService {
   async cancel() {
     this.busy.set(true);
     try {
-      await fetch('/api/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      await fetch('/api/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
     } catch {
       /* the next poll shows what happened */
     } finally {

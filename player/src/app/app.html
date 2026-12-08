@@ -2,16 +2,43 @@
 
 <main>
   <h1 class="sr-only">Local radio</h1>
-  @if (library.phase() === 'ready') {
-    <app-radio-selector />
 
-    @if (radio.error(); as err) {
-      <p class="error" role="alert">{{ err }}</p>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    @for (t of tabs; track t.id; let i = $index) {
+      <button
+        type="button"
+        role="tab"
+        [id]="'tab-' + t.id"
+        [attr.aria-selected]="tab() === t.id"
+        [attr.aria-controls]="'panel-' + t.id"
+        [attr.tabindex]="tab() === t.id ? 0 : -1"
+        [class.on]="tab() === t.id"
+        (click)="tab.set(t.id)"
+        (keydown)="tabKey($event, i)"
+      >
+        {{ t.label }}
+      </button>
     }
+  </nav>
 
-    <app-now-playing />
-    <p class="status">{{ radio.status() }}</p>
+  @if (tab() === 'radio') {
+    <div class="tab-panel" role="tabpanel" id="panel-radio" aria-labelledby="tab-radio">
+      @if (library.phase() === 'ready') {
+        <app-radio-selector />
+
+        @if (radio.error(); as err) {
+          <p class="error" role="alert">{{ err }}</p>
+        }
+
+        <app-now-playing />
+        <p class="status">{{ radio.status() }}</p>
+      } @else {
+        <app-setup-screen />
+      }
+    </div>
   } @else {
-    <app-setup-screen />
+    <div class="tab-panel" role="tabpanel" id="panel-settings" aria-labelledby="tab-settings">
+      <app-settings-page (openRadio)="tab.set('radio')" />
+    </div>
   }
 </main>

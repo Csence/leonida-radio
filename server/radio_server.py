@@ -7,6 +7,14 @@ player uses to check for, and run, the extraction from the game files:
   POST /api/extract    {"gameDir": "...", "ignoreVersion": false}: start the extraction
   GET  /api/progress   progress of the running (or last) extraction
   POST /api/cancel     stop the running extraction (it can be resumed later)
+  GET  /api/settings   the saved settings (audio mode, game folder) and whether the runtime layer works
+  POST /api/settings   {"audioMode": "extract" | "runtime", "gameDir": "..."}: change and save them
+
+Audio modes (radio.config.json "audioMode"):
+  extract   audio files are read from the library, where the extraction wrote them
+  runtime   nothing is extracted: each audio file the player asks for is built in memory from the
+            game's audio.rpf by the Rust runtime layer (runtime/, through audio_runtime.py),
+            byte-identical to the extracted file, and kept in a small cache
 
 Where requests are served from:
   /app/...   the built player (web/ in the exe, build/web from source)
@@ -16,6 +24,7 @@ Where requests are served from:
 Only listens on 127.0.0.1. Started by main.py.
 """
 import collections
+import io
 import json
 import os
 import posixpath
@@ -28,19 +37,31 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
 import paths
-import extract_all
+import audio_runtime
+import library
 
 LOCAL_HOSTS = {'localhost', '127.0.0.1', '[::1]', '::1'}
 LIBRARY = paths.DEFAULT_LIBRARY   # set by serve()
 
 
+_config_cache = {'key': None, 'cfg': {}}
+
+
 def load_config():
+    """radio.config.json as a dict (a copy: change it and save_config it). Re-read only when the file changes."""
     try:
-        with open(paths.CONFIG, encoding='utf-8') as f:
-            cfg = json.load(f)
-            return cfg if isinstance(cfg, dict) else {}
-    except (OSError, ValueError):
+        st = os.stat(paths.CONFIG)
+        key = (st.st_mtime_ns, st.st_size)
+    except OSError:
         return {}
+    if _config_cache['key'] != key:
+        try:
+            with open(paths.CONFIG, encoding='utf-8') as f:
+                cfg = json.load(f)
+        except (OSError, ValueError):
+            cfg = {}
+        _config_cache.update(key=key, cfg=cfg if isinstance(cfg, dict) else {})
+    return dict(_config_cache['cfg'])
 
 
 def save_config(cfg):
@@ -49,6 +70,25 @@ def save_config(cfg):
             json.dump(cfg, f, indent=2)
     except OSError as e:   # e.g. the exe sits in a read-only folder; the setting just isn't remembered
         sys.stderr.write(f'Could not save {paths.CONFIG}: {e}\n')
+    _config_cache['key'] = None
+
+
+def audio_mode(cfg=None):
+    mode = (cfg if cfg is not None else load_config()).get('audioMode')
+    return mode if mode in library.AUDIO_MODES else 'extract'
+
+
+def settings_snapshot():
+    cfg = load_config()
+    lib = audio_runtime.load()
+    return {
+        'audioMode': audio_mode(cfg),
+        'modeChosen': cfg.get('audioMode') in library.AUDIO_MODES,
+        'gameDir': cfg.get('gameDir', ''),
+        'libraryDir': LIBRARY,
+        'runtime': {'available': lib is not None, 'version': audio_runtime.version(),
+                    'error': None if lib else audio_runtime.load_error()},
+    }
 
 
 def kill_tree(proc):
@@ -75,19 +115,24 @@ class Job:
         self.started = None
         self.finished = None
         self.game_dir = None
+        self.mode = None
+
+    def running(self):
+        with self.lock:
+            return self.state == 'running'
 
     def snapshot(self):
         with self.lock:
             return {'state': self.state, 'progress': self.progress, 'error': self.error,
-                    'log': list(self.log)[-20:], 'gameDir': self.game_dir,
+                    'log': list(self.log)[-20:], 'gameDir': self.game_dir, 'mode': self.mode,
                     'startedAt': self.started, 'finishedAt': self.finished}
 
-    def start(self, game_dir, ignore_version):
+    def start(self, game_dir, ignore_version, mode='extract'):
         with self.lock:
             if self.state == 'running':
                 return False
             cmd = paths.worker_command('--game', game_dir, '--library', LIBRARY, '--content', paths.CONTENT,
-                                       '--json', '--parent-pid', str(os.getpid()))
+                                       '--mode', mode, '--json', '--parent-pid', str(os.getpid()))
             if ignore_version:
                 cmd.append('--ignore-version')
             env = {**os.environ, 'PYTHONUNBUFFERED': '1', 'PYTHONIOENCODING': 'utf-8'}
@@ -98,7 +143,7 @@ class Job:
                                          bufsize=1, creationflags=flags)
             self.state, self.progress, self.error = 'running', None, None
             self.log.clear()
-            self.started, self.finished, self.game_dir = time.time(), None, game_dir
+            self.started, self.finished, self.game_dir, self.mode = time.time(), None, game_dir, mode
         threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
         return True
 
@@ -122,11 +167,17 @@ class Job:
                 with self.lock:
                     self.log.append(line)
         code = proc.wait()
+        lib = None
+        if code == 0:   # radio_extract finished: is everything the player needs there now?
+            lib = library.check_library(LIBRARY, paths.CONTENT, self.mode, self.game_dir)
         with self.lock:
             if self.state == 'cancelled':
                 pass
-            elif code == 0:
+            elif code == 0 and lib['complete']:
                 self.state = 'done'
+            elif code == 0:
+                self.state = 'failed'
+                self.error = library.incomplete_error(lib)
             else:
                 self.state = 'failed'
                 if not self.error:
@@ -152,13 +203,114 @@ class Job:
 JOB = Job()
 
 
-def resolve(url_path):
-    """URL path -> file on disk, or None. Never leaves the folder it belongs to."""
+class RuntimeAudio:
+    """Audio files built from audio.rpf on request (runtime mode), with a cache of recent ones.
+
+    The index maps every audio path in stations.json to its "src", and every podcast episode file to
+    the srcs of its parts. It's rebuilt when stations.json or podcasts.json change. The cache matters
+    for podcasts and mixes, which the player streams with many small Range requests.
+    """
+    CACHE_BYTES = 384 << 20
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.archive = None          # (game dir, audio_runtime.Archive)
+        self.index, self.index_key = {}, None
+        self.cache, self.cache_bytes = collections.OrderedDict(), 0
+        self.building = {}           # path -> lock, so two requests for one file build it once
+
+    def reset(self):
+        """Forget everything (the mode or the game folder changed)."""
+        with self.lock:
+            self.archive = None
+            self.index, self.index_key = {}, None
+            self.cache.clear()
+            self.cache_bytes = 0
+
+    def _lookup(self, rel):
+        stations = os.path.join(LIBRARY, 'stations.json')
+        podcasts = library.content_file(LIBRARY, paths.CONTENT, 'podcasts.json')
+        try:
+            key = tuple((p, os.stat(p).st_mtime_ns) for p in (stations, podcasts))
+        except OSError:
+            return None
+        with self.lock:
+            if key != self.index_key:
+                manifest = library.load(stations, {})
+                index = library.runtime_sources(manifest)
+                for show in library.load(podcasts, {}).get('shows', []):
+                    for ep in show['episodes']:
+                        segs = ep.get('segments') or []
+                        if ep.get('file') and segs and all(s in index for s in segs):
+                            index[ep['file']] = [index[s] for s in segs]
+                self.index, self.index_key = index, key
+            return self.index.get(rel)
+
+    def _archive(self, game_dir):
+        with self.lock:
+            if self.archive and self.archive[0] == game_dir:
+                return self.archive[1]
+        problem = library.runtime_problem(LIBRARY, game_dir)
+        if problem:
+            raise audio_runtime.RuntimeError_(problem['message'])
+        arc = audio_runtime.Archive(os.path.join(game_dir, 'audio.rpf'))
+        with self.lock:
+            self.archive = (game_dir, arc)
+        return arc
+
+    def get(self, rel, game_dir):
+        """The bytes of library file rel, or None if it isn't an audio file the index knows."""
+        src = self._lookup(rel)
+        if src is None:
+            return None
+        with self.lock:
+            if rel in self.cache:
+                self.cache.move_to_end(rel)
+                return self.cache[rel]
+            building = self.building.setdefault(rel, threading.Lock())
+        with building:
+            with self.lock:
+                if rel in self.cache:
+                    return self.cache[rel]
+            arc = self._archive(game_dir)
+            data = arc.render_joined(src) if isinstance(src, list) else arc.render(src)
+            with self.lock:
+                self.building.pop(rel, None)
+                if len(data) <= self.CACHE_BYTES // 2:
+                    self.cache[rel] = data
+                    self.cache_bytes += len(data)
+                    while self.cache_bytes > self.CACHE_BYTES:
+                        _, old = self.cache.popitem(last=False)
+                        self.cache_bytes -= len(old)
+            return data
+
+
+RUNTIME = RuntimeAudio()
+
+
+def url_parts(url_path):
+    """The parts of a URL path, or None if it's malformed or tries to leave its folder."""
     p = unquote(urlparse(url_path).path)
     if '\\' in p or '\0' in p:
         return None
     parts = [x for x in posixpath.normpath('/' + p).split('/') if x]
     if any(x in ('.', '..') or ':' in x for x in parts):
+        return None
+    return parts
+
+
+def library_rel(url_path):
+    """A URL in the library ("stations/x/songs/y.opus"), or None for the player, the API or a bad path."""
+    parts = url_parts(url_path)
+    if not parts or parts[0] in ('app', 'api'):
+        return None
+    return '/'.join(parts)
+
+
+def resolve(url_path):
+    """URL path -> file on disk, or None. Never leaves the folder it belongs to."""
+    parts = url_parts(url_path)
+    if parts is None:
         return None
     if parts[:1] == ['app']:
         bases, parts = [paths.WEB], parts[1:]
@@ -234,6 +386,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._status()
         if path == '/api/progress':
             return self._json(JOB.snapshot())
+        if path == '/api/settings':
+            return self._json(settings_snapshot())
         if path.startswith('/api/'):
             return self._json({'error': 'not found'}, 404)
         return super().do_GET()
@@ -248,16 +402,35 @@ class Handler(SimpleHTTPRequestHandler):
             return self._extract()
         if path == '/api/cancel':
             return self._json({'cancelled': JOB.cancel(), 'job': JOB.snapshot()})
+        if path == '/api/settings':
+            return self._settings()
         return self._json({'error': 'not found'}, 404)
 
     def _status(self):
-        lib = extract_all.check_library(LIBRARY, paths.CONTENT)
-        game_dir = load_config().get('gameDir', '')
-        out = {'library': lib, 'libraryDir': LIBRARY, 'gameDir': game_dir, 'game': None, 'job': JOB.snapshot()}
-        # Only look for the game when something is missing.
-        if not lib['complete']:
-            out['game'] = extract_all.check_game(game_dir) if game_dir else None
-        self._json(out)
+        self._json(status())
+
+    def _settings(self):
+        body = self._body()
+        if body is None:
+            return self._json({'error': {'code': 'bad_request', 'message': 'Expected a JSON object.'}}, 400)
+        cfg = load_config()
+        new = dict(cfg)
+        if 'audioMode' in body:
+            if body['audioMode'] not in library.AUDIO_MODES:
+                return self._json({'error': {'code': 'bad_request', 'message': 'Unknown audio mode.'}}, 400)
+            new['audioMode'] = body['audioMode']
+        if 'gameDir' in body:
+            game_dir = str(body.get('gameDir') or '').strip().strip('"')
+            new['gameDir'] = os.path.abspath(os.path.expanduser(game_dir)) if game_dir else ''
+        if new != cfg:
+            if JOB.running():
+                return self._json({'error': {'code': 'busy', 'message': 'Settings can\'t change while the '
+                                                                        'extraction is running.'}}, 409)
+            if new.get('audioMode') == 'runtime' and cfg.get('audioMode') != 'runtime' and not audio_runtime.load():
+                return self._json({'error': {'code': 'runtime_unavailable', 'message': audio_runtime.load_error()}}, 400)
+            save_config(new)
+            RUNTIME.reset()
+        self._json({'settings': settings_snapshot(), 'status': status()})
 
     def _extract(self):
         body = self._body()
@@ -268,10 +441,16 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({'error': {'code': 'game_dir_missing',
                                          'message': 'Enter the folder where the game is installed.'}}, 400)
         game_dir = os.path.abspath(os.path.expanduser(game_dir))
-        game = extract_all.check_game(game_dir)
+        game = library.check_game(game_dir)
         cfg = load_config()
+        if body.get('audioMode') in library.AUDIO_MODES and not JOB.running():
+            cfg['audioMode'] = body['audioMode']
+        mode = audio_mode(cfg)
+        if mode == 'runtime' and not audio_runtime.load():
+            return self._json({'error': {'code': 'runtime_unavailable', 'message': audio_runtime.load_error()}}, 400)
         cfg['gameDir'] = game_dir
         save_config(cfg)
+        RUNTIME.reset()   # the job may rescan audio.rpf and rewrite the manifests
         if not game['dirExists']:
             return self._json({'error': {'code': 'game_dir_not_found', 'message': f'Folder not found: {game_dir}'},
                                'game': game}, 400)
@@ -285,13 +464,25 @@ class Handler(SimpleHTTPRequestHandler):
                                          'message': 'The game files are from a different game version than the one '
                                                     'this player was made for. The extraction may be incomplete.'},
                                'game': game}, 409)
-        if not JOB.start(game_dir, bool(body.get('ignoreVersion'))):
+        if not JOB.start(game_dir, bool(body.get('ignoreVersion')), mode):
             return self._json({'error': {'code': 'busy', 'message': 'An extraction is already running.'},
                                'job': JOB.snapshot()}, 409)
         return self._json({'job': JOB.snapshot()}, 202)
 
     # ---- static files, with byte ranges so the player can seek in podcasts ----
     def send_head(self):
+        self._range_left = None
+        if audio_mode() == 'runtime':
+            rel = library_rel(self.path)
+            if rel is not None:
+                try:
+                    data = RUNTIME.get(rel, load_config().get('gameDir', ''))
+                except audio_runtime.RuntimeError_ as e:
+                    sys.stderr.write(f'{rel}: {e}\n')
+                    self.send_error(503, 'The audio could not be read from the game files', str(e))
+                    return None
+                if data is not None:
+                    return self._send_ranged(io.BytesIO(data), len(data), 'audio/ogg')
         rng = self.headers.get('Range')
         path = self.translate_path(self.path)
         if not rng or not rng.startswith('bytes=') or ',' in rng or not os.path.isfile(path):
@@ -301,16 +492,29 @@ class Handler(SimpleHTTPRequestHandler):
         except OSError:
             self.send_error(404)
             return None
-        size = os.fstat(f.fileno()).st_size
-        a, _, b = rng[6:].partition('-')
-        try:
-            if a:
-                start, end = int(a), (int(b) if b else size - 1)
-            else:
-                start, end = max(0, size - int(b)), size - 1
-        except ValueError:
-            f.close()
-            return super().send_head()
+        return self._send_ranged(f, os.fstat(f.fileno()).st_size, self.guess_type(path))
+
+    def _send_ranged(self, f, size, ctype):
+        """Answer with f (size bytes): the part the Range header asks for (206), else all of it (200)."""
+        rng = self.headers.get('Range') or ''
+        start = end = None
+        if rng.startswith('bytes=') and ',' not in rng:
+            a, _, b = rng[6:].partition('-')
+            try:
+                if a:
+                    start, end = int(a), (int(b) if b else size - 1)
+                else:
+                    start, end = max(0, size - int(b)), size - 1
+            except ValueError:
+                start = end = None
+        if start is None:
+            self.send_response(200)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(size))
+            if 'Range' in self.headers:
+                self.send_header('Accept-Ranges', 'bytes')
+            self.end_headers()
+            return f
         end = min(end, size - 1)
         if start > end or start >= size:
             f.close()
@@ -319,7 +523,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             return None
         self.send_response(206)
-        self.send_header('Content-Type', self.guess_type(path))
+        self.send_header('Content-Type', ctype)
         self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
         self.send_header('Content-Length', str(end - start + 1))
         self.send_header('Accept-Ranges', 'bytes')
@@ -343,6 +547,9 @@ class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         if self.command == 'GET' and not self.path.startswith('/api/') and 'Range' not in self.headers:
             self.send_header('Accept-Ranges', 'bytes')
+        # The player's page names its hashed bundles: always check it, so an updated player is picked up at once.
+        if urlparse(self.path).path in ('/app/', '/app/index.html'):
+            self.send_header('Cache-Control', 'no-cache')
         super().end_headers()
 
 
@@ -358,10 +565,10 @@ class Server(ThreadingHTTPServer):
         super().server_bind()
 
 
-def make_server(port, library):
+def make_server(port, library_dir):
     """Bind the server (raises OSError if the port is taken)."""
     global LIBRARY
-    LIBRARY = os.path.abspath(library)
+    LIBRARY = os.path.abspath(library_dir)
     os.makedirs(LIBRARY, exist_ok=True)
     httpd = Server(('127.0.0.1', port), Handler)
     httpd.daemon_threads = True
@@ -369,4 +576,18 @@ def make_server(port, library):
 
 
 def library_status():
-    return extract_all.check_library(LIBRARY, paths.CONTENT)
+    cfg = load_config()
+    return library.check_library(LIBRARY, paths.CONTENT, audio_mode(cfg), cfg.get('gameDir', ''))
+
+
+def status():
+    """What /api/status answers: what's there for the current audio mode, and the game check if something isn't."""
+    cfg = load_config()
+    game_dir = cfg.get('gameDir', '')
+    lib = library_status()
+    out = {'library': lib, 'libraryDir': LIBRARY, 'gameDir': game_dir, 'game': None, 'job': JOB.snapshot(),
+           'settings': settings_snapshot()}
+    # Only look for the game when something is missing.
+    if not lib['complete']:
+        out['game'] = library.check_game(game_dir) if game_dir else None
+    return out

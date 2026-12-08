@@ -1,0 +1,85 @@
+// The panel, type, buttons, errors and inputs are the setup screen's, so both look the same.
+@use '../setup/setup-screen';
+
+form {
+  margin-top: 8px;
+}
+
+.field label,
+.field .label {
+  display: block;
+  margin-bottom: 6px;
+  font: 600 12px/1 var(--font-display);
+  font-stretch: var(--font-display-stretch);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.6);
+}
+
+.field {
+  margin-top: 18px;
+
+  input {
+    width: 100%;
+    padding: 9px 11px;
+    border-radius: 6px;
+    border: 1px solid rgb(255 255 255 / 0.25);
+    background: rgb(0 0 0 / 0.3);
+    color: #fff;
+    font:
+      14px/1.2 ui-monospace,
+      'Cascadia Mono',
+      Consolas,
+      monospace;
+
+    &:focus-visible {
+      outline: 2px solid #ffb36b;
+      outline-offset: 1px;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+    }
+  }
+
+  .path {
+    margin: 0;
+  }
+}
+
+.hint {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: rgb(255 255 255 / 0.55);
+}
+
+.actions {
+  margin-top: 18px;
+
+  .status {
+    font-size: 13px;
+    color: #9fe8b8;
+  }
+}
+
+.state {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgb(127 224 160 / 0.08);
+  border: 1px solid rgb(127 224 160 / 0.25);
+
+  p {
+    margin: 0;
+    font-size: 13.5px;
+  }
+
+  &.warn {
+    background: rgb(255 210 122 / 0.08);
+    border-color: rgb(255 210 122 / 0.3);
+  }
+
+  .actions {
+    margin-top: 10px;
+  }
+}
