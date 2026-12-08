@@ -14,7 +14,14 @@ import { StationTile } from './station-tile';
 
 /** How long the cursor has to rest on a tile before the station is tuned in. */
 const TUNE_DELAY = 320;
+/**
+ * Wheel scrolling needed to move one station. A mouse wheel notch reports 100 or more in one event
+ * (more with display scaling) and moves exactly one station; a touchpad reports many small amounts,
+ * which add up to this.
+ */
 const WHEEL_STEP = 60;
+/** A pause this long (ms) starts a new gesture, so a leftover from the last one doesn't carry over. */
+const WHEEL_IDLE = 250;
 
 /**
  * Horizontal station selector: a Radio / On Demand switch, a scrolling strip of station tiles and a
@@ -116,13 +123,25 @@ export class RadioSelector {
 
   protected onWheel(e: WheelEvent) {
     e.preventDefault();
-    this.wheelAcc += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-    while (Math.abs(this.wheelAcc) >= WHEEL_STEP) {
-      const dir = Math.sign(this.wheelAcc);
-      this.wheelAcc -= dir * WHEEL_STEP;
-      this.move(dir);
+    const delta = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (!delta) return;
+    const now = performance.now();
+    if (now - this.wheelAt > WHEEL_IDLE || Math.sign(delta) !== Math.sign(this.wheelAcc)) this.wheelAcc = 0;
+    this.wheelAt = now;
+    // A wheel notch (or a line/page scroll): one station per event, however large the amount.
+    if (e.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || Math.abs(delta) >= WHEEL_STEP) {
+      this.wheelAcc = 0;
+      this.move(Math.sign(delta));
+      return;
+    }
+    // A touchpad: add up the small amounts, one station per WHEEL_STEP.
+    this.wheelAcc += delta;
+    if (Math.abs(this.wheelAcc) >= WHEEL_STEP) {
+      this.move(Math.sign(this.wheelAcc));
+      this.wheelAcc = 0;
     }
   }
+  private wheelAt = 0;
 
   protected onScroll() {
     const el = this.strip()?.nativeElement;
