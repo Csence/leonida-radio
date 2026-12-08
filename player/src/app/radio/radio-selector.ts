@@ -18,8 +18,9 @@ const WHEEL_STEP = 60;
 
 /**
  * Horizontal station selector: a Radio / On Demand switch, a scrolling strip of station tiles and a
- * Mute tile at the end. Arrow keys or the mouse wheel move along the strip and tune in once the
- * cursor settles; Up/Down switch bands; Enter or a click tunes in at once.
+ * Mute tile at the end. Arrow keys or the mouse wheel move along the stations and tune in once the
+ * cursor settles (they stop at the last station: Mute takes a click or M); Up/Down switch bands;
+ * Enter or a click tunes in at once.
  */
 @Component({
   selector: 'app-radio-selector',
@@ -132,11 +133,17 @@ export class RadioSelector {
     this.thumb.set({ left, width });
   }
 
-  /** Move the cursor along the strip (Mute is the last stop) and tune in once it settles. */
+  /**
+   * Move the cursor along the stations and tune in once it settles. It stops at the last station:
+   * Mute is reached only by a click or the M key, so scrolling never turns the radio off.
+   */
   private move(dir: number) {
-    const n = this.muteIndex() + 1;
-    if (n <= 1) return;
-    this.cursor.update((i) => Math.max(0, Math.min(n - 1, i + dir)));
+    const last = this.list().length - 1;
+    const i = this.cursor();
+    if (last < 0 || (i > last && dir > 0)) return;
+    const next = Math.max(0, Math.min(last, i + dir));
+    if (next === i) return;
+    this.cursor.set(next);
     this.scheduleTune();
   }
 

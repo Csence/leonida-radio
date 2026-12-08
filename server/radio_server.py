@@ -345,7 +345,9 @@ class Handler(SimpleHTTPRequestHandler):
     def log_request(self, code='-', size='-'):
         if isinstance(code, HTTPStatus):
             code = code.value
-        if str(code).isdigit() and int(code) >= 400 and not self.path.startswith('/favicon'):
+        # Browsers ask for some files on their own (the favicon, and /.well-known/... such as Chrome
+        # DevTools' com.chrome.devtools.json); a 404 for those isn't worth a line.
+        if str(code).isdigit() and int(code) >= 400 and not self.path.startswith(('/favicon', '/.well-known/')):
             sys.stderr.write(f'{self.command} {self.path} -> {code}\n')
 
     # ---- api ----
@@ -563,6 +565,13 @@ class Server(ThreadingHTTPServer):
         if os.name == 'nt' and hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
+
+    def handle_error(self, request, client_address):
+        # The browser drops an audio request halfway whenever the listener switches station or seeks:
+        # that's normal, not an error worth a traceback.
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return
+        super().handle_error(request, client_address)
 
 
 def make_server(port, library_dir):
