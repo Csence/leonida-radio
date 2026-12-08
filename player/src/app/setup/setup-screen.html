@@ -112,15 +112,15 @@
         @if (library?.hasManifest) {
           <p class="lead">The radio isn't fully set up to play from the game files.</p>
           <p>
-            Set it up to finish. When <code>audio.rpf</code> was scanned before, this takes seconds.
+            Set it up to finish. This takes seconds.
           </p>
         } @else {
           <p class="lead">The radio isn't set up yet.</p>
           <p>
-            No game audio comes with the player. Choose the game folder: the player scans
-            <code>audio.rpf</code> once, which takes a while, and keeps a small index of about 0.2
-            GB. The audio is then read from the game files while you listen, so the game has to stay
-            installed.
+            No game audio comes with the player. Choose the game folder: the player checks its station
+            index against <code>audio.rpf</code> and reads the credits and logos, which takes under a
+            minute. The audio is then read from the game files while you listen, so the game has to
+            stay installed.
           </p>
         }
       } @else if (extractedBefore() && library) {

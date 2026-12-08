@@ -46,9 +46,10 @@
             <strong>Play from the game files</strong>
             <span>
               Nothing is extracted: the runtime layer reads each song, DJ line and episode from
-              <code>audio.rpf</code> while you listen. The library only keeps a small index, about
-              0.2 GB. The game has to stay installed in the folder below. Setting it up still scans
-              <code>audio.rpf</code> once.
+              <code>audio.rpf</code> while you listen. The library only keeps a small index of a few
+              MB. The game has to stay installed in the folder below. Setting it up takes under a
+              minute: the station index comes with the player and is only checked against
+              <code>audio.rpf</code>.
             </span>
             @if (runtime(); as rt) {
               @if (rt.available) {

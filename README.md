@@ -5,7 +5,7 @@ A player for the in-game radio of **Grand Theft Auto VI**, running in your brows
 - **Music stations** play as they do in the game. DJs talk over song intros and outros, and there are idents, ad breaks and Weasel News bulletins.
 - **Talk stations and podcasts** play their shows episode by episode.
 
-**This repository contains no game content.** It has no audio or images from the game, and no game text. The only data taken from the game is factual: station names, song titles and track IDs. The player only works with your own copy of the game. The first time you start it, it asks for your game folder and how to use it: **extract** the audio once (about 5 GB, then the game isn't needed), or **play from the game files**, where a small Rust runtime layer reads each song from the game while you listen. You can switch later on the **Settings** tab.
+**This repository contains no game content.** It has no audio or images from the game, and no game text. The only data taken from the game is factual: station names, song titles, track IDs, and where each station's audio is in `audio.rpf` (offsets and lengths). The player only works with your own copy of the game. The first time you start it, it asks for your game folder and how to use it: **extract** the audio once (about 5 GB, then the game isn't needed), or **play from the game files**, where a small Rust runtime layer reads each song from the game while you listen. You can switch later on the **Settings** tab.
 
 > This is an unofficial fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. All game content belongs to its owners. Don't share the extracted files.
 
@@ -75,8 +75,8 @@ The player can get the audio in two ways. Pick one on the setup screen; change i
 
 | | **Extract the audio** (default) | **Play from the game files** |
 |---|---|---|
-| **What's written** | All the audio as Ogg Opus files, about 5 GB | The scans, station index, credits and logos, about 0.2 GB |
-| **First setup** | 10–20 minutes | About the same: `audio.rpf` is still scanned once. Only writing the audio is skipped |
+| **What's written** | All the audio as Ogg Opus files, about 5 GB | The station index, credits and logos, a few MB |
+| **First setup** | 10–20 minutes | Under a minute: the player ships the station index and checks it with a few small reads of `audio.rpf` instead of scanning it. If the check fails (a different build), it scans like an extraction |
 | **While you listen** | The files are read from the library | The runtime layer builds each file from `audio.rpf` in memory, usually in a fraction of a second. Most of that is reading from disk |
 | **The game** | Not needed afterwards | Must stay installed in the same folder. If it's updated, the player asks you to set it up again |
 | **The sound** | The game's own Opus packets | The same: the files built are byte-for-byte the extracted ones |
@@ -188,7 +188,7 @@ The paths in the table are in the library folder.
 | `server/library.py` | The checks the server makes: which game files are there, and what's extracted. |
 | `server/audio_runtime.py` | Loads the runtime audio layer (`radio_runtime.dll`) for the server. |
 | `runtime/` | The Rust part. `src/` is the runtime audio layer, which builds audio files from `audio.rpf` on request. `extract/` is the extraction (`radio_extract.exe`), which reads the game's formats and writes the library with the same audio code. `check_against_library.py` checks the runtime layer against an extracted library. See [docs/TECHNICAL.md](docs/TECHNICAL.md). |
-| `content/` | The player's own data, built into the exe: station names (`station_names.json`), genres and hosts (`station_info.json`), credits links (`station_credits.json`), song titles confirmed by ear (`track_titles.json`, used until the extraction has written the game's own), the podcast episode list (`podcasts.json`), the programming rules (`radio_rules.json`) and which logo goes with which station (`logos/logos.json`). |
+| `content/` | The player's own data, built into the exe: station names (`station_names.json`), genres and hosts (`station_info.json`), credits links (`station_credits.json`), song titles confirmed by ear (`track_titles.json`, used until the extraction has written the game's own), the podcast episode list (`podcasts.json`), the programming rules (`radio_rules.json`), which logo goes with which station (`logos/logos.json`), and the station index for playing from the game files (`runtime_index.json`, generated, see `docs/TECHNICAL.md`). |
 | `build.ps1` | Builds `dist/RadioPlayer.exe`. |
 | `requirements.txt` | What the build needs: PyInstaller. |
 | `.github/workflows/release.yml` | Builds the exe on GitHub and attaches it to releases. |

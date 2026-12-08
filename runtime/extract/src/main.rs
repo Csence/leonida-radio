@@ -4,6 +4,7 @@
 //!                 [--mode extract|runtime] [--json] [--ignore-version] [--max-mbps <MB/s>]
 //!                 [--parent-pid <pid>]
 //!   radio_extract dump-textures <pack.ttpf> <out dir> <texture number> [...]
+//!   radio_extract make-index <library> <file>     content/runtime_index.json from a prepared library
 //!
 //! The server runs it (server/main.py --extract passes it the saved settings, and adds the library
 //! check to its final "done" message). It reads three files from the game folder (see GAME_FILES)
@@ -15,7 +16,10 @@
 //! --mode runtime prepares the library for playing from the game files instead: the same scans,
 //! stations.json, credits, titles, logos and podcast index, but no audio files. The server then
 //! builds each audio file from audio.rpf when the player asks for it, through the runtime layer
-//! (the radio_runtime library this program shares its audio code with).
+//! (the radio_runtime library this program shares its audio code with). For the supported build
+//! the player ships that stations.json (content/runtime_index.json, see index.rs), so runtime mode
+//! checks it with a few small reads instead of scanning all of audio.rpf (the scans run only if
+//! the check fails).
 //!
 //! --max-mbps reads the game files at most that fast, with pauses in between, to go easy on a hard
 //! disk (each read counts as at least 256 KB, so many small reads are slowed down too).
@@ -29,6 +33,7 @@ mod catalog;
 mod credits;
 mod defs;
 mod export;
+mod index;
 mod logos;
 mod podcasts;
 mod pyjson;
@@ -310,6 +315,7 @@ fn write_json(path: &Path, v: &Value, indent: Option<usize>, ascii: bool) -> std
 fn run(a: &Args, rep: &mut Reporter) -> Result<(), Fail> {
     let (game, out, content) = (&a.game, &a.out, &a.content);
     let data_dir = out.join("data");
+    let p_credits = data_dir.join("credits_radio.json");
     let audio = game.join("audio.rpf");
 
     // 1. game files, version and disk space
@@ -357,105 +363,28 @@ fn run(a: &Args, rep: &mut Reporter) -> Result<(), Fail> {
     }
     rep.update(1.0, "All game files found", true);
 
-    // Cached scans are reused only if audio.rpf is the same file they were made from.
-    let state_path = data_dir.join("extract_state.json");
-    let fp = fingerprint(game)?;
-    let mut cache_ok = load_json::<Value>(&state_path).is_some_and(|s| s.get("source") == Some(&fp));
-    let p_nested = data_dir.join("nested_rpf.json");
-    let p_awc = data_dir.join("awc_index.json");
-    let p_catalog = data_dir.join("catalog2.json");
-    let p_defs = data_dir.join("defs.json");
-    let p_credits = data_dir.join("credits_radio.json");
-    // written after each scan, so a cancelled run keeps the scans that finished
-    let record = || write_json(&state_path, &json!({"source": fp}), None, true);
+    // Steps 2-6: where every station's audio is in audio.rpf (stations.json), and the audio itself
+    // in extract mode. In runtime mode the shipped index usually has it already.
     let src = Source::open(&audio)?;
-
-    // 2. one pass over audio.rpf: the nested archives and the audio containers
-    rep.start(1);
-    let mut awc_rows: Option<Vec<scan::AwcRow>> = None;
-    let mut nested: Option<Vec<scan::NestedRow>> = None;
-    if cache_ok && p_nested.is_file() && p_awc.is_file() {
-        rep.skip("Already scanned");
-    } else {
-        // Everything after a rescan is rebuilt too: drop the later scans before recording the new source.
-        for p in [&p_nested, &p_awc, &p_catalog] {
-            if p.exists() {
-                fs::remove_file(p)?;
-            }
-        }
-        cache_ok = false;
-        let s = scan::scan(&src, &mut rep.progress())?;
-        write_atomic(&p_nested, scan::nested_json(&s.nested).as_bytes())?;
-        write_atomic(&p_awc, scan::awc_json(&s.awc).as_bytes())?;
-        record()?;
-        nested = Some(s.nested);
-        awc_rows = Some(s.awc);
-    }
-
-    // 3. every container
-    rep.start(2);
-    let mut cat_list: Option<Vec<catalog::Entry>> = None;
-    if cache_ok && p_catalog.is_file() {
-        rep.skip("Already scanned");
-    } else {
-        let idx = match awc_rows.take() {
-            Some(r) => r,
-            None => load_json(&p_awc).ok_or_else(|| {
-                Fail::failed("data/awc_index.json could not be read. Delete the data folder and try again.")
-            })?,
-        };
-        let cat = catalog::build(&src, &idx, &mut rep.progress())?;
-        write_atomic(&p_catalog, catalog::to_json(&cat).as_bytes())?;
-        record()?;
-        cat_list = Some(cat);
-    }
-
-    // 4. stations
-    rep.start(3);
-    rep.update(0.1, "Loading the catalog", true);
-    let cat_list = match cat_list {
-        Some(c) => c,
-        None => fs::read(&p_catalog).ok().and_then(|t| catalog::from_json(&t).ok()).ok_or_else(|| {
-            Fail::new(
-                "catalog_unreadable",
-                "data/catalog2.json could not be read. Delete the data folder and try again.",
-                EXIT_FAILED,
-            )
-        })?,
-    };
-    if !cat_list.iter().any(|c| matches!(c, catalog::Entry::Stream(_))) {
-        return Err(Fail::new(
-            "no_audio",
-            "No radio audio was found in audio.rpf. Check that it is the game's own audio.rpf.",
-            EXIT_FAILED,
-        ));
-    }
-    let nested = match nested {
-        Some(n) => n,
-        None => load_json(&p_nested).ok_or_else(|| {
-            Fail::failed("data/nested_rpf.json could not be read. Delete the data folder and try again.")
-        })?,
-    };
-    let defs = defs::build(&cat_list, &nested, &mut |s| log(s));
-    write_atomic(&p_defs, defs.to_json().as_bytes())?;
-    rep.update(1.0, "Stations grouped", true);
-
-    // 5. audio export
     let rt = Runtime::open(&audio)?;
-    let ex = export::Exporter {
-        rt: &rt,
-        cat: cat_list.iter().map(|c| (c.off(), c)).collect(),
-        out,
-        write_audio: !a.runtime,
+    let fp = fingerprint(game)?;
+    let shipped = if a.runtime && g["versionOk"] == json!(true) {
+        index::load(content, src.len())
+    } else {
+        None
     };
-    rep.start(4);
-    ex.stations(&defs, &mut rep.progress())?;
-
-    // 6. news
-    rep.start(5);
-    ex.pool(&cat_list, NEWS_POOL.0, NEWS_POOL.1, "news", &mut rep.progress())?;
-    drop(ex);
-    drop(cat_list);
+    rep.start(1);
+    let shipped = shipped.filter(|m| match index::check(&src, m, content, &mut rep.progress()) {
+        None => true,
+        Some(why) => {
+            log(format!("The station index that ships with the player doesn't fit ({why}): scanning audio.rpf instead."));
+            false
+        }
+    });
+    match shipped {
+        Some(manifest) => use_shipped(&data_dir, out, &fp, &manifest, rep)?,
+        None => scan_and_export(a, rep, &src, &rt, &fp)?,
+    }
 
     // 7. credits and song titles
     rep.start(6);
@@ -528,10 +457,133 @@ fn run(a: &Args, rep: &mut Reporter) -> Result<(), Fail> {
     Ok(())
 }
 
+/// Steps 2-6 the long way: scan audio.rpf (or reuse the cached scans), group the containers into
+/// stations and write stations.json, and in extract mode the audio files.
+fn scan_and_export(a: &Args, rep: &mut Reporter, src: &Source, rt: &Runtime, fp: &Value) -> Result<(), Fail> {
+    let (out, data_dir) = (&a.out, a.out.join("data"));
+    // Cached scans are reused only if audio.rpf is the same file they were made from.
+    let state_path = data_dir.join("extract_state.json");
+    let mut cache_ok = load_json::<Value>(&state_path).is_some_and(|s| s.get("source") == Some(fp));
+    let p_nested = data_dir.join("nested_rpf.json");
+    let p_awc = data_dir.join("awc_index.json");
+    let p_catalog = data_dir.join("catalog2.json");
+    let p_defs = data_dir.join("defs.json");
+    // written after each scan, so a cancelled run keeps the scans that finished
+    let record = || write_json(&state_path, &json!({"source": fp}), None, true);
+
+    // 2. one pass over audio.rpf: the nested archives and the audio containers
+    let mut awc_rows: Option<Vec<scan::AwcRow>> = None;
+    let mut nested: Option<Vec<scan::NestedRow>> = None;
+    if cache_ok && p_nested.is_file() && p_awc.is_file() {
+        rep.skip("Already scanned");
+    } else {
+        // Everything after a rescan is rebuilt too: drop the later scans before recording the new source.
+        for p in [&p_nested, &p_awc, &p_catalog] {
+            if p.exists() {
+                fs::remove_file(p)?;
+            }
+        }
+        cache_ok = false;
+        let s = scan::scan(src, &mut rep.progress())?;
+        write_atomic(&p_nested, scan::nested_json(&s.nested).as_bytes())?;
+        write_atomic(&p_awc, scan::awc_json(&s.awc).as_bytes())?;
+        record()?;
+        nested = Some(s.nested);
+        awc_rows = Some(s.awc);
+    }
+
+    // 3. every container
+    rep.start(2);
+    let mut cat_list: Option<Vec<catalog::Entry>> = None;
+    if cache_ok && p_catalog.is_file() {
+        rep.skip("Already scanned");
+    } else {
+        let idx = match awc_rows.take() {
+            Some(r) => r,
+            None => load_json(&p_awc).ok_or_else(|| {
+                Fail::failed("data/awc_index.json could not be read. Delete the data folder and try again.")
+            })?,
+        };
+        let cat = catalog::build(src, &idx, &mut rep.progress())?;
+        write_atomic(&p_catalog, catalog::to_json(&cat).as_bytes())?;
+        record()?;
+        cat_list = Some(cat);
+    }
+
+    // 4. stations
+    rep.start(3);
+    rep.update(0.1, "Loading the catalog", true);
+    let cat_list = match cat_list {
+        Some(c) => c,
+        None => fs::read(&p_catalog).ok().and_then(|t| catalog::from_json(&t).ok()).ok_or_else(|| {
+            Fail::new(
+                "catalog_unreadable",
+                "data/catalog2.json could not be read. Delete the data folder and try again.",
+                EXIT_FAILED,
+            )
+        })?,
+    };
+    if !cat_list.iter().any(|c| matches!(c, catalog::Entry::Stream(_))) {
+        return Err(Fail::new(
+            "no_audio",
+            "No radio audio was found in audio.rpf. Check that it is the game's own audio.rpf.",
+            EXIT_FAILED,
+        ));
+    }
+    let nested = match nested {
+        Some(n) => n,
+        None => load_json(&p_nested).ok_or_else(|| {
+            Fail::failed("data/nested_rpf.json could not be read. Delete the data folder and try again.")
+        })?,
+    };
+    let defs = defs::build(&cat_list, &nested, &mut |s| log(s));
+    write_atomic(&p_defs, defs.to_json().as_bytes())?;
+    rep.update(1.0, "Stations grouped", true);
+
+    // 5. audio export
+    let ex = export::Exporter {
+        rt,
+        cat: cat_list.iter().map(|c| (c.off(), c)).collect(),
+        out,
+        write_audio: !a.runtime,
+    };
+    rep.start(4);
+    ex.stations(&defs, &mut rep.progress())?;
+
+    // 6. news
+    rep.start(5);
+    ex.pool(&cat_list, NEWS_POOL.0, NEWS_POOL.1, "news", &mut rep.progress())?;
+    Ok(())
+}
+
+/// Steps 2-6 from the shipped index (runtime mode): stations.json as a full run would write it.
+fn use_shipped(data_dir: &Path, out: &Path, fp: &Value, manifest: &Value, rep: &mut Reporter) -> Result<(), Fail> {
+    let state_path = data_dir.join("extract_state.json");
+    if load_json::<Value>(&state_path).is_none_or(|s| s.get("source") != Some(fp)) {
+        // Scans of another audio.rpf must not pass for this one's later (extract mode trusts them).
+        for f in ["nested_rpf.json", "awc_index.json", "catalog2.json"] {
+            let p = data_dir.join(f);
+            if p.exists() {
+                fs::remove_file(p)?;
+            }
+        }
+    }
+    write_json(&out.join("stations.json"), manifest, Some(1), true)?;
+    // what library.runtime_problem compares audio.rpf with
+    write_json(&state_path, &json!({"source": fp}), None, true)?;
+    rep.skip("The station index that ships with the player fits this audio.rpf");
+    for (i, why) in [(2, "Not needed"), (3, "Not needed"), (4, "Indexed"), (5, "Indexed")] {
+        rep.start(i);
+        rep.skip(&format!("{why}: from the shipped station index"));
+    }
+    Ok(())
+}
+
 const USAGE: &str = "usage: radio_extract --game <game folder> --library <folder> --content <content folder>
                      [--mode extract|runtime] [--json] [--ignore-version] [--max-mbps <MB/s>]
                      [--parent-pid <pid>]
-       radio_extract dump-textures <pack.ttpf> <out dir> <texture number> [...]";
+       radio_extract dump-textures <pack.ttpf> <out dir> <texture number> [...]
+       radio_extract make-index <library> <file>";
 
 fn usage_error(msg: &str) -> i32 {
     eprintln!("{USAGE}\nradio_extract: error: {msg}");
@@ -548,6 +600,18 @@ fn real_main() -> i32 {
             return usage_error("texture numbers are whole numbers");
         };
         return match logos::dump(Path::new(&argv[1]), Path::new(&argv[2]), &idx) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("ERROR: {}", e.message);
+                e.exit
+            }
+        };
+    }
+    if argv.first().map(String::as_str) == Some("make-index") {
+        if argv.len() != 3 {
+            return usage_error("make-index needs a library folder and the file to write");
+        }
+        return match index::make(Path::new(&argv[1]), Path::new(&argv[2])) {
             Ok(()) => 0,
             Err(e) => {
                 eprintln!("ERROR: {}", e.message);

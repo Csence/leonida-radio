@@ -68,6 +68,14 @@ In this mode (`"audioMode": "runtime"` in `radio.config.json`) the library has n
 - **Step 9** doesn't join podcast episodes. It works out each episode's `dur` and `chapters` by counting the samples of its parts through the runtime layer, which gives the same numbers as joining them.
 - **The disk check** asks for 0.5 GB instead of 6 GB.
 
+**The shipped station index.** For the supported build, steps 2 to 6 always give the same result, so the player ships it. `content/runtime_index.json` is the `stations.json` that runtime mode writes, plus the size of the `audio.rpf` it was made from. When the game files have the supported sizes, runtime mode checks this index instead of scanning all 28.5 GB of `audio.rpf`:
+- **The check** reads 49 containers that the index points to, about 4 KB each. They are spread over the whole file, and one of them is a news clip. Each must parse as a streamed container, or as a bank that has that clip. The index must also list every station in `station_names.json` and both shared pools.
+- **If it fits,** steps 2 to 6 are skipped. It writes `stations.json` and `data/extract_state.json`, then goes on with credits, logos and podcasts. A first setup takes seconds, most of it spent reading `data.rpf`.
+- **If it doesn't,** for example after a game update that kept the same file size, it logs why and runs the full scan.
+- **Making it:** run `radio_extract make-index <library> content/runtime_index.json` on a library that a full run prepared. Make it again when the grouping (`defs.rs`) or the layout of `stations.json` (`export.rs`) changes.
+
+It holds offsets, lengths, marker times and track IDs under generic station names. It has no audio and no game text. Extract mode still scans, because it needs the catalog to export the audio.
+
 **The runtime layer** is `runtime/src/`, a Rust library (`radio_runtime.dll`) that uses only the standard library. `server/audio_runtime.py` loads it with ctypes. The extraction (`runtime/extract/`) links the same crate and writes its audio files with `render` and `render_joined`, so the two modes can't drift apart. The code was ported from the Python extraction it replaced (in the git history):
 
 | Rust | Python it was ported from | What it does |

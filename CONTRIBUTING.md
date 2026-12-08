@@ -78,7 +78,7 @@ If a game update changes those files, a pull request that supports the new build
 
 ### Content (`content/`)
 
-These hand-made JSON files are built into the exe.
+These hand-made JSON files are built into the exe. The exception is `runtime_index.json`: it is generated with `radio_extract make-index`, so don't edit it by hand.
 
 - **Song titles (`track_titles.json`):** add a title only when you've confirmed it by ear and it appears in that station's credits. Key it by track ID, with `title`, `artist` and `source` (how you confirmed it, for example `"lyrics"`). Say in the pull request how you matched it, but don't paste the lyrics.
 - **Station names, info and credits links:** say where the information comes from (the game credits, an ident, an official source).
