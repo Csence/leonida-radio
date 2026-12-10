@@ -1,6 +1,7 @@
-# Builds RadioPlayer.exe on every push and pull request (downloadable from the run's artifacts),
-# and attaches it to a GitHub release when a version tag like v1.0.0 is pushed.
-name: Build RadioPlayer.exe
+# Builds RadioPlayer.exe (Windows) and RadioPlayer-linux-x86_64 (Linux) on every push and pull request
+# (downloadable from the run's artifacts), and attaches both to a GitHub release when a version tag like
+# v1.0.0 is pushed.
+name: Build RadioPlayer
 
 on:
   push:
@@ -13,7 +14,7 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,12 +39,54 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: RadioPlayer
+          name: RadioPlayer-windows
           path: dist/RadioPlayer.exe
 
+  linux:
+    # The oldest Ubuntu runner: a one-file build runs only on a glibc at least as new as the one it was built on.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: player/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Build
+        run: ./build.sh --python python3
+
+      - name: Name the file
+        run: mv dist/RadioPlayer dist/RadioPlayer-linux-x86_64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RadioPlayer-linux
+          path: dist/RadioPlayer-linux-x86_64
+
+  release:
+    # One job attaches both files, so two jobs don't race to create the same release.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
       - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/RadioPlayer.exe
+          files: |
+            dist/RadioPlayer.exe
+            dist/RadioPlayer-linux-x86_64
           generate_release_notes: true

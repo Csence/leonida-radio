@@ -14,7 +14,7 @@ A player for the in-game radio of **Grand Theft Auto VI**, running in your brows
 | | |
 |---|---|
 | **The game** | An installed copy of GTA VI whose files you can read on a PC: the **Xbox Series X\|S** build with the file sizes listed under [Game files needed](#game-files-needed). |
-| **Windows 10 or 11, 64-bit** | `RadioPlayer.exe` is a Windows program. |
+| **Windows 10 or 11, 64-bit, or a 64-bit Linux** | `RadioPlayer.exe` is a Windows program; `RadioPlayer-linux-x86_64` is for Linux (x86-64, glibc 2.35 or newer, such as Ubuntu 22.04+). |
 | **About 6 GB of free space** | For the extracted audio, next to `RadioPlayer.exe`. Playing from the game files needs about 0.5 GB instead. The setup checks this before it starts. |
 | **A Chromium-based browser or Firefox** | The player runs in your browser. The audio is Ogg Opus. |
 
@@ -38,7 +38,7 @@ The extraction reads three files from the game folder and doesn't change them:
 
 ## Quick start
 
-1. **Download** `RadioPlayer.exe` from this repository's [Releases](../../releases) page.
+1. **Download** `RadioPlayer.exe` (Windows) or `RadioPlayer-linux-x86_64` (Linux) from this repository's [Releases](../../releases) page. On Linux, make it runnable first: `chmod +x RadioPlayer-linux-x86_64`.
 2. **Put it in a folder of its own** with about 6 GB free, for example `D:\Radio\`. The extracted audio goes into a `library` folder next to it.
 3. **Double-click it.** A console window opens with the player's address, and the player opens in your browser.
 4. **The first time,** the player shows that nothing is set up yet:
@@ -189,9 +189,10 @@ The paths in the table are in the library folder.
 | `server/audio_runtime.py` | Loads the runtime audio layer (`radio_runtime.dll`) for the server. |
 | `runtime/` | The Rust part. `src/` is the runtime audio layer, which builds audio files from `audio.rpf` on request. `extract/` is the extraction (`radio_extract.exe`), which reads the game's formats and writes the library with the same audio code. `check_against_library.py` checks the runtime layer against an extracted library. See [docs/TECHNICAL.md](docs/TECHNICAL.md). |
 | `content/` | The player's own data, built into the exe: station names (`station_names.json`), genres and hosts (`station_info.json`), credits links (`station_credits.json`), song titles confirmed by ear (`track_titles.json`, used until the extraction has written the game's own), the podcast episode list (`podcasts.json`), the programming rules (`radio_rules.json`), which logo goes with which station (`logos/logos.json`), and the station index for playing from the game files (`runtime_index.json`, generated, see `docs/TECHNICAL.md`). |
-| `build.ps1` | Builds `dist/RadioPlayer.exe`. |
+| `build.ps1` | Builds `dist/RadioPlayer.exe` (Windows). |
+| `build.sh` | Builds `dist/RadioPlayer` (Linux). |
 | `requirements.txt` | What the build needs: PyInstaller. |
-| `.github/workflows/release.yml` | Builds the exe on GitHub and attaches it to releases. |
+| `.github/workflows/release.yml` | Builds the Windows exe and the Linux executable on GitHub and attaches both to releases. |
 | `.github/ISSUE_TEMPLATE/` | The issue forms: bug report, feature request and finding. |
 | `docs/` | `TECHNICAL.md` (how the formats and the radio work) and `ISSUES.md` (how to write an issue). |
 | `CONTRIBUTING.md` | How to set up, test and send a change. |
@@ -210,6 +211,8 @@ You need **Node.js 22.22+, 24.15+ or 26+** (what Angular 22 supports), **Python 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
+
+On Linux, `./build.sh` does the same and produces `dist/RadioPlayer`.
 
 It does four things:
 1. **Builds the player** into `build/web/` (`npm ci`, then `ng build`).
