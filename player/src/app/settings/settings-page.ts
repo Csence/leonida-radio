@@ -8,11 +8,13 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { RadioService } from '../radio/radio.service';
 import { AudioMode, JobError, LibraryService } from '../setup/library.service';
 
 /**
  * The Settings tab: how the player gets the audio (extracted files, or the Rust runtime layer reading the game files),
- * and the game folder. Saved in radio.config.json next to RadioPlayer.exe.
+ * the game folder, and the city whose weather the DJs' weather lines follow. Saved in radio.config.json next to
+ * RadioPlayer.exe.
  */
 @Component({
   selector: 'app-settings-page',
@@ -22,6 +24,7 @@ import { AudioMode, JobError, LibraryService } from '../setup/library.service';
 })
 export class SettingsPage {
   protected readonly lib = inject(LibraryService);
+  protected readonly radio = inject(RadioService);
   /** Asks the app to show the Radio tab, where the setup screen prepares the library for the new mode. */
   readonly openRadio = output<void>();
 
@@ -43,6 +46,35 @@ export class SettingsPage {
     return p === 'missing' || p === 'failed';
   });
 
+  // ---- weather ----
+  protected readonly city = signal('');
+  protected readonly cityError = signal<JobError | null>(null);
+  protected readonly cityDone = signal(false);
+  protected readonly cityBusy = signal(false);
+  protected readonly cityDirty = computed(() => (this.saved()?.weatherCity ?? '') !== this.city().trim());
+  /** The place the saved city was found as: "Zurich, Canton of Zurich, Switzerland". */
+  protected readonly placeName = computed(() => {
+    const p = this.saved()?.weatherPlace;
+    return p ? [p.name, p.region, p.country].filter((x, i, a) => x && a.indexOf(x) === i).join(', ') : '';
+  });
+  /** What the DJs do with the weather now, in words. */
+  protected readonly weatherEffect = computed(() => {
+    const w = this.radio.weather();
+    if (w && !w.linesTagged) return '';
+    switch (this.radio.weatherLines()) {
+      case 'good':
+        return 'Now and then the DJs talk about the sunshine.';
+      case 'bad':
+        return 'Now and then the DJs talk about the rain.';
+      default:
+        return !w?.weather
+          ? "The DJs leave the weather alone until it's known."
+          : w.weather.sunny
+            ? 'The DJs talk about the sunshine only between 9:00 and 15:59 local time, so not right now.'
+            : 'Neither sunny nor rainy, so the DJs leave the weather alone.';
+    }
+  });
+
   constructor() {
     // Start the form from the saved settings, and again whenever they're saved (here or on the setup screen).
     effect(() => {
@@ -51,6 +83,7 @@ export class SettingsPage {
       untracked(() => {
         this.mode.set(s.audioMode);
         this.gameDir.set(s.gameDir);
+        this.city.set(s.weatherCity ?? '');
       });
     });
     if (!this.lib.settings()) this.lib.check();
@@ -72,6 +105,35 @@ export class SettingsPage {
     this.mode.set(s.audioMode);
     this.gameDir.set(s.gameDir);
     this.error.set(null);
+  }
+
+  protected setCity(e: Event) {
+    this.city.set((e.target as HTMLInputElement).value);
+    this.cityDone.set(false);
+    this.cityError.set(null);
+  }
+
+  /** Save the city (or clear it), then fetch its weather at once. */
+  protected async saveCity(e: Event, clear = false) {
+    e.preventDefault();
+    if (clear) this.city.set('');
+    this.cityError.set(null);
+    this.cityDone.set(false);
+    this.cityBusy.set(true);
+    try {
+      const err = await this.lib.saveSettings({ weatherCity: this.city().trim() });
+      this.cityError.set(err);
+      this.cityDone.set(!err);
+      if (!err) await this.radio.refreshWeather();
+    } finally {
+      this.cityBusy.set(false);
+    }
+  }
+
+  /** Set the library up again so its stations.json tags the weather lines (quick: existing files are kept). */
+  protected async updateLibrary() {
+    await this.lib.extract();
+    if (this.lib.phase() === 'extracting') this.openRadio.emit();
   }
 
   protected async save(e: Event) {

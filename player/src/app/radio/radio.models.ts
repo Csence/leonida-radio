@@ -4,6 +4,43 @@ export interface Clip {
   file: string;
   dur: number;
   src: string;
+  /** A DJ line about the weather: "good" (sunshine, heat) or "bad" (rain, storms). */
+  weather?: 'good' | 'bad';
+  /** A DJ line about the time of day (dj_tod_morning_NN, ...). */
+  tod?: 'morning' | 'afternoon' | 'evening' | 'night';
+  /** How much quieter than its file the game plays it, in hundredths of a dB (the file is peak-normalised). */
+  headroom?: number;
+}
+
+/** The weather in the listener's city (GET /api/weather, server/weather.py): the two facts the game's DJs go by. */
+export interface WeatherNow {
+  place: { name: string; region: string; country: string; lat: number; lon: number } | null;
+  weather: {
+    code: number;
+    label: string;
+    isDay: boolean;
+    temp: number | null;
+    /** Rain, drizzle, snow, showers or thunder: the DJs talk about the rain. */
+    rain: boolean;
+    /** Clear or partly cloudy: the DJs talk about the sunshine, between 9:00 and 15:59 local time. */
+    sunny: boolean;
+    /** The city's offset from UTC, in seconds, for its local time. */
+    utcOffset: number;
+    time: string | null;
+    stale?: boolean;
+  } | null;
+  error: { code: string; message: string } | null;
+  /** Whether stations.json tags the weather and time-of-day lines (libraries set up by older versions don't). */
+  linesTagged: boolean;
+}
+
+/** What the DJ talks about over a song's intro or outro: one option of the game's DJ line sets. */
+export type DjLineKind = 'intro' | 'outro' | 'time' | 'weather' | string;
+
+/** One option of a DJ line set (radio_rules.json djLines): a kind of line and the conditions that weigh it. */
+export interface DjLineOption {
+  line: DjLineKind;
+  conditions: RuleCondition[];
 }
 
 export interface Song {
@@ -14,6 +51,8 @@ export interface Song {
   outro: Window;
   energy: [number, string][];
   src: string;
+  /** How much quieter than its file the game plays it, in hundredths of a dB (the file is peak-normalised). */
+  headroom?: number;
 }
 
 export interface Station {
@@ -41,7 +80,7 @@ export interface Station {
 export interface Mix {
   title: string;
   dur: number;
-  parts: { file: string; dur: number; trackid: number; src: string }[];
+  parts: { file: string; dur: number; trackid: number; src: string; headroom?: number }[];
 }
 
 export interface StationInfo {
@@ -95,9 +134,23 @@ export interface RuleCondition {
    * const: `value`. secondsSince: seconds since `cat` last finished, through `curve`. runLength: how
    * many items in a row (ending with the previous one) were `cat`, through `table`. playerStation:
    * `yes` (the player is always listening). hourOfDay: the local hour (0-24), through `curve`.
+   * In DJ line sets also: secondsSinceLine: seconds since a `line` of that kind was said, through `curve` (`never`
+   * before the first one). currentIs / nextIs: whether the song, or the item after it, is `cat` (`yes` or `no`).
+   * unknown: a game condition the player can't evaluate (no value).
    */
-  type: 'const' | 'secondsSince' | 'runLength' | 'playerStation' | 'hourOfDay';
+  type:
+    | 'const'
+    | 'secondsSince'
+    | 'runLength'
+    | 'playerStation'
+    | 'hourOfDay'
+    | 'secondsSinceLine'
+    | 'currentIs'
+    | 'nextIs'
+    | 'unknown';
   cat?: Category;
+  line?: DjLineKind;
+  never?: number;
   value?: number;
   /** [[x, y], ...], linear between points; x is clamped to the first and last point, y isn't. */
   curve?: [number, number][];
@@ -131,6 +184,8 @@ export interface RadioRules {
   /** Station folder -> table id. */
   stations?: Record<string, string>;
   tables?: Record<string, RuleTable>;
+  /** Per table id: what the DJ says over a song's intro and over its outro (the game's DJ line sets). */
+  djLines?: Record<string, { intro?: DjLineOption[]; outro?: DjLineOption[] }>;
   /** A single table, for rules files without `tables`. */
   start?: RuleOption[];
   transitions?: Partial<Record<Category, RuleOption[]>>;

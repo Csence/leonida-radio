@@ -1,4 +1,4 @@
-<div class="bar" (wheel)="onWheel($event)">
+<div class="bar">
   <div class="band" role="radiogroup" aria-label="Band">
     <button
       type="button"
@@ -35,19 +35,23 @@
       tabindex="0"
       [attr.aria-activedescendant]="cursorChannel() ? tileId(cursorChannel()!) : null"
       (scroll)="onScroll()"
+      (scrollend)="recenter()"
     >
-      @for (ch of list(); track ch.id; let i = $index) {
+      @for (t of tiles(); track t.key) {
+        @let ch = t.ch;
+        @let real = t.copy === realCopy();
         <button
           type="button"
           class="tile"
-          role="option"
           tabindex="-1"
-          [id]="tileId(ch)"
-          [attr.aria-selected]="i === cursor()"
+          [attr.role]="real ? 'option' : null"
+          [attr.aria-hidden]="real ? null : 'true'"
+          [id]="real ? tileId(ch) : null"
+          [attr.aria-selected]="real ? t.i === cursor() : null"
           [attr.aria-label]="ch.name"
-          [class.cursor]="i === cursor()"
+          [class.cursor]="t.v === vpos() && t.i === cursor()"
           [class.on-air]="radio.onAir() === ch.id"
-          (click)="choose(i)"
+          (click)="choose(t.i, t.v)"
         >
           <app-station-tile [name]="ch.name" [slug]="ch.id" [logo]="ch.logo" />
           @if (radio.onAir() === ch.id) {

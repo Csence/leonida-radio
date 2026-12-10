@@ -164,5 +164,85 @@
         </div>
       }
     </form>
+
+    <form class="weather" (submit)="saveCity($event)">
+      <div class="field">
+        <label for="settings-city">Weather</label>
+        <input
+          id="settings-city"
+          class="text"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="A city, for example Miami"
+          [value]="city()"
+          [disabled]="cityBusy()"
+          (input)="setCity($event)"
+        />
+        <p class="hint">
+          The DJs' weather lines follow the weather in this city, the way the game decides them: in
+          the rain they talk about the rain, on a sunny day between 9:00 and 15:59 about the
+          sunshine, otherwise not at all. Without a city it's always sunny, as in Vice City. The city
+          name is sent to Open-Meteo to look up the weather, and its weather every few minutes while
+          the player runs.
+        </p>
+      </div>
+      @if (cityError(); as err) {
+        <div class="error" role="alert">
+          <strong>{{ err.message }}</strong>
+        </div>
+      }
+      <div class="actions">
+        <button type="submit" class="primary" [disabled]="!cityDirty() || cityBusy()">
+          {{ cityBusy() ? 'Looking it up…' : 'Save' }}
+        </button>
+        @if (saved()!.weatherCity && !cityBusy()) {
+          <button type="button" (click)="saveCity($event, true)">Turn off</button>
+        }
+        <span class="status" role="status">
+          @if (cityDone() && !cityDirty()) {
+            Saved.
+          }
+        </span>
+      </div>
+      @if (saved()!.weatherPlace && !cityDirty()) {
+        @let w = radio.weather();
+        <div class="state" [class.warn]="!!w?.error && !w?.weather">
+          <p>
+            <strong>{{ placeName() }}:</strong>
+            @if (w?.weather; as now) {
+              {{ now.label.toLowerCase() }}{{ now.temp !== null ? ', ' + now.temp + ' °C' : '' }}{{
+                now.isDay ? '' : ' (night)'
+              }}.
+              {{ weatherEffect() }}
+              @if (now.stale) {
+                <span class="hint-inline">(the last reading: the weather service can't be reached right now)</span>
+              }
+            } @else if (w?.error; as err) {
+              {{ err.message }} {{ weatherEffect() }}
+            } @else {
+              looking up the weather…
+            }
+          </p>
+          @if (w && !w.linesTagged && lib.phase() === 'ready') {
+            <p class="more">
+              Your library was set up by an older version of the player, which didn't know which DJ
+              lines are about the weather and the time of day. Set it up again to turn this on. Files
+              already there are kept, so it's quick.
+            </p>
+            <div class="actions">
+              <button type="button" class="primary" [disabled]="lib.busy()" (click)="updateLibrary()">
+                Update the library
+              </button>
+            </div>
+          }
+        </div>
+      }
+      <p class="hint credit">
+        <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a>
+        (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).
+        <a href="https://www.geonames.org/" target="_blank" rel="noopener">Location data based on GeoNames</a>.
+      </p>
+    </form>
   }
 </section>

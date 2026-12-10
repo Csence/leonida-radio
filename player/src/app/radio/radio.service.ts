@@ -3,6 +3,7 @@ import {
   Category,
   Channel,
   Clip,
+  DjLineOption,
   Episode,
   Item,
   RadioData,
@@ -13,6 +14,7 @@ import {
   Station,
   StationInfo,
   TrackTitle,
+  WeatherNow,
   Window,
 } from './radio.models';
 
@@ -30,8 +32,18 @@ import {
 // Served by the radio server (server/radio_server.py): the library first, then the shipped content.
 const ROOT = '/';
 
-// Songs are stored with ~1 s of leading silence and vary by ~6 dB; clips sit near -15 dB.
+// How loud each file plays. The game's audio is peak-normalised when it's built (every file peaks near -1 dBFS), and
+// each file's headroom (stations.json, hundredths of a dB) says how much quieter the game plays it, which keeps the
+// mastered balance between songs, DJ lines, idents and ads. Libraries made before headroom was recorded fall back to
+// measuring each file and evening them out around TARGET_DB.
 const TARGET_DB = -15;
+const headroomGain = (h: number) => Math.pow(10, -h / 2000);
+// The radio's sum goes through the game's radio_compressor preset (the audio config metadata): -10 dB threshold,
+// 2:1 ratio, 30 ms attack, 120 ms release. It levels songs and lets a DJ line push the music down a little.
+const RADIO_COMPRESSOR = { threshold: -10, ratio: 2, attack: 0.03, release: 0.12 };
+// How far the music dips under a DJ line (about -4.4 dB). The game's own dip wasn't found, so this is the player's
+// choice: gentle, since the DJ lines are already mastered louder than the songs (lower headroom).
+const DUCK_DEPTH = 0.6;
 const CACHE_SIZE = 10; // decoded songs are ~90 MB each
 const LIVE_EPOCH = Date.UTC(2026, 0, 1) / 1000;
 const LIVE_LOOP = 12 * 3600;
@@ -110,11 +122,22 @@ const filesOf = (it: Item): string[] =>
         ? []
         : [it.clip.file];
 const durOf = (it: Item) => (it.type === 'song' ? it.song.dur : it.type === 'part' ? it.end - it.start : it.clip.dur);
+/** How often the weather in the listener's city is asked for again (the server caches it for 20 minutes). */
+const WEATHER_MS = 10 * 60 * 1000;
+
+/** The part of the day a time-of-day line is about, by the local hour. The game's hour ranges are tuning values set at
+ *  run time, so these are estimates. */
+function partOfDay(hour: number): 'morning' | 'afternoon' | 'evening' | 'night' {
+  return hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : hour >= 17 && hour < 22 ? 'evening' : 'night';
+}
+/** DJ lines the game says only in a certain situation (weather, time of day) are tagged; the rest are plain. */
+const plainLines = (pool: Clip[] | undefined) => pool?.filter((c) => !c.weather && !c.tod);
 
 // A DJ line that fits inside a marker window: prefer lines that fill most of it.
+const fitsWindow = (c: Clip, win: number) => win >= 2 && c.dur <= win + 0.3 && c.dur >= Math.min(2.5, win * 0.35);
 function fitLine(pool: Clip[] | undefined, win: number, r: Rng): Clip | null {
   if (!pool || !pool.length || win < 2) return null;
-  const fits = pool.filter((c) => c.dur <= win + 0.3 && c.dur >= Math.min(2.5, win * 0.35));
+  const fits = pool.filter((c) => fitsWindow(c, win));
   if (!fits.length) return null;
   fits.sort((a, b) => b.dur - a.dur);
   return pick(fits.slice(0, Math.max(4, Math.ceil(fits.length / 2))), r);
@@ -167,6 +190,37 @@ export class RadioService {
   readonly volume = signal(0.8);
   readonly live = signal(true);
 
+  /** The weather in the listener's city (Settings), or null before the first answer. */
+  readonly weather = signal<WeatherNow | null>(null);
+  /** The current minute, so what depends on the time of day follows it. */
+  private readonly minute = signal(Math.floor(Date.now() / 60000));
+  /** Which weather line a DJ would say now (Settings shows it): the good kind, the bad kind, or none. */
+  readonly weatherLines = computed<'good' | 'bad' | 'none'>(() => {
+    this.minute();
+    return this.weatherLineAt(Date.now() / 1000) ?? 'none';
+  });
+
+  /**
+   * The weather line the game's DJ says at time t (seconds since 1970), as the game decides it (0x14245a1a0): a bad
+   * one when it rains, a good one when it's sunny between 9:00 and 15:59 local time, otherwise none. The weather is
+   * the listener's city's (Settings); without a city it's the game's own Vice City sunshine, on the listener's clock.
+   */
+  weatherLineAt(t: number): 'good' | 'bad' | null {
+    const w = this.weather();
+    if (!w) return null; // not asked yet: a sunny line shouldn't slip in before the answer
+    let rain = false,
+      sunny = true,
+      hour = new Date(t * 1000).getHours();
+    if (w.place) {
+      if (!w.weather) return null; // the city's weather can't be fetched
+      rain = w.weather.rain;
+      sunny = w.weather.sunny;
+      hour = new Date((t + w.weather.utcOffset) * 1000).getUTCHours();
+    }
+    if (rain) return 'bad';
+    return sunny && hour >= 9 && hour <= 15 ? 'good' : null;
+  }
+
   /** Credited song list per station slug (data/credits_radio.json via station_credits.json). */
   readonly credits = signal<Record<string, { songs: { title: string; artist: string }[]; hosts: string[] }>>({});
 
@@ -206,8 +260,34 @@ export class RadioService {
       } else if (this.talkPart && this.talkAudio) {
         this.elapsed.set(this.talkAudio.currentTime - this.talkPart.start);
       } else if (this.ctx && this.duration()) this.elapsed.set(this.ctx.currentTime - this.nowStart);
+      this.minute.set(Math.floor(Date.now() / 60000));
     }, 250);
     addEventListener('pagehide', () => this.saveProgress());
+    this.refreshWeather();
+    setInterval(() => this.refreshWeather(), WEATHER_MS);
+  }
+
+  /** Ask the server for the weather in the saved city (after the city changes, too). */
+  async refreshWeather() {
+    try {
+      const res = await fetch('/api/weather', { cache: 'no-store' });
+      if (res.ok) this.weather.set((await res.json()) as WeatherNow);
+    } catch {
+      // the server is gone: keep the last answer
+    }
+  }
+
+  /**
+   * A song's title and artist: by its track ID, or for a stream with no track ID (0) by its place in audio.rpf
+   * (track_titles.json key "src:0x..."), so streams that share ID 0 can be told apart.
+   */
+  titleOf(s: { trackid: number; src: string }): TrackTitle | undefined {
+    return (s.trackid ? this.trackTitles[s.trackid] : undefined) ?? this.trackTitles['src:' + s.src];
+  }
+
+  /** Load stations.json again, for example after the library was set up again. Playback carries on. */
+  reload() {
+    if (this.started) this.load();
   }
 
   // ---- loading ------------------------------------------------------------------------------
@@ -222,14 +302,14 @@ export class RadioService {
 
   private async load() {
     const json = <T>(path: string, fallback: T): Promise<T> =>
-      fetch(ROOT + path)
+      fetch(ROOT + path, { cache: 'no-cache' }) // revalidate: they change with updates
         .then((r) => (r.ok ? (r.json() as Promise<T>) : fallback))
         .catch(() => fallback);
     try {
-      const res = await fetch(ROOT + 'stations.json');
+      const res = await fetch(ROOT + 'stations.json', { cache: 'no-cache' });
       if (!res.ok) throw new Error(`stations.json ${res.status}`);
       const data = (await res.json()) as RadioData;
-      const [names, link, credits, titles, logos, podcasts, info, rules] = await Promise.all([
+      const [names, link, credits, titles, byEar, logos, podcasts, info, rules] = await Promise.all([
         json<Record<string, string>>('station_names.json', {}),
         json<Record<string, string>>('station_credits.json', {}),
         json<{ station: string; songs: { title: string; artist: string }[]; hosts: string[] }[]>(
@@ -237,6 +317,8 @@ export class RadioService {
           [],
         ),
         json<Record<string, TrackTitle>>('track_titles.json', {}),
+        // the titles confirmed by ear that ship with the player, for tracks the game's text table doesn't name
+        json<Record<string, TrackTitle>>('content/track_titles.json', {}),
         json<Record<string, string>>('logos/logos.json', {}),
         json<{ shows?: Show[] }>('podcasts.json', {}),
         json<{ stations?: Record<string, StationInfo> }>('station_info.json', {}),
@@ -255,7 +337,7 @@ export class RadioService {
       const cr: Record<string, { songs: { title: string; artist: string }[]; hosts: string[] }> = {};
       for (const [slug, cname] of Object.entries(link)) if (byName[cname]) cr[slug] = byName[cname];
       this.credits.set(cr);
-      this.trackTitles = titles;
+      this.trackTitles = { ...byEar, ...titles };
       this.data = data;
       this.stations.set(data.stations);
       this.buildChannels(data.stations, podcasts.shows ?? [], logos);
@@ -459,11 +541,25 @@ export class RadioService {
     this.master = ctx.createGain();
     this.master.connect(ctx.destination);
     this.master.gain.value = this.volume();
+    // music and voice -> the radio compressor -> master
+    const c = RADIO_COMPRESSOR,
+      comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = c.threshold;
+    comp.knee.value = 0;
+    comp.ratio.value = c.ratio;
+    comp.attack.value = c.attack;
+    comp.release.value = c.release;
+    // Web Audio adds make-up gain of (1 / gain at 0 dBFS) ^ 0.6 to its compressor; take it off again so the
+    // compressor only lowers peaks, as the game's does
+    const fullRangeDb = c.threshold - c.threshold / c.ratio,
+      trim = ctx.createGain();
+    trim.gain.value = Math.pow(10, (fullRangeDb * 0.6) / 20);
+    comp.connect(trim);
+    trim.connect(this.master);
     this.musicGain = ctx.createGain();
-    this.musicGain.connect(this.master);
+    this.musicGain.connect(comp);
     this.voiceGain = ctx.createGain();
-    this.voiceGain.connect(this.master);
-    this.voiceGain.gain.value = 1.15;
+    this.voiceGain.connect(comp);
   }
 
   // Loudness + lead-in analysis, done once per decoded buffer.
@@ -513,13 +609,15 @@ export class RadioService {
     return Promise.all(filesOf(it).map((f) => this.buffer(f)));
   }
 
-  // Each source gets its own gain node: loudness-normalised level, short fade-in to avoid clicks.
-  private play(buf: AudioBuffer, bus: GainNode, when: number, offset = 0) {
+  // Each source gets its own gain node: the game's level for the file (its headroom), or without one a measured,
+  // evened-out level; a short fade-in when starting mid-file, to avoid clicks.
+  private play(buf: AudioBuffer, bus: GainNode, when: number, offset = 0, headroom?: number) {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = buf;
+    const measured = (this.info.get(buf) ?? { gain: 1 }).gain * (bus === this.voiceGain ? 1.15 : 1);
     const g = ctx.createGain(),
-      level = (this.info.get(buf) ?? { gain: 1 }).gain;
+      level = headroom !== undefined ? headroomGain(headroom) : measured;
     src.connect(g);
     g.connect(bus);
     const at = Math.max(when, ctx.currentTime);
@@ -565,13 +663,14 @@ export class RadioService {
     });
   }
 
-  private duck(t0: number, t1: number, depth = 0.32) {
+  // Dips the music under a DJ line from t0 to t1. Both moves glide from wherever the gain is at the time
+  // (setTargetAtTime), so a line right after another one, or a stopAll() ramp, never snaps the music back to full
+  // first, and a line that starts soon after it's scheduled still gets a smooth dip.
+  private duck(t0: number, t1: number, depth = DUCK_DEPTH) {
     const g = this.musicGain.gain,
-      a = Math.max(this.ctx!.currentTime, t0 - 0.6);
-    g.setValueAtTime(1, a);
-    g.linearRampToValueAtTime(depth, Math.max(a + 0.05, t0));
-    g.setValueAtTime(depth, t1);
-    g.linearRampToValueAtTime(1, t1 + 1.2);
+      down = Math.max(this.ctx!.currentTime, t0 - 0.35);
+    g.setTargetAtTime(depth, down, 0.1);
+    g.setTargetAtTime(1, Math.max(down + 0.05, t1), 0.3);
   }
 
   // ---- programme ----------------------------------------------------------------------------
@@ -602,7 +701,8 @@ export class RadioService {
     const pools: Record<string, (Clip | Station['songs'][number])[]> = {
       MUSIC: st.songs,
       IDENT: C['ident'] ?? [],
-      DJ_BANTER: (C['dj_general'] ?? []).filter((c) => c.dur > 6),
+      // the lines about the weather and the time of day are said over songs instead (djLines)
+      DJ_BANTER: (plainLines(C['dj_general']) ?? []).filter((c) => c.dur > 6),
       DJ_BANTER_STORY: C['dj_solo'] ?? [],
       ADVERT: (R.noAdverts ?? []).includes(st.slug) ? [] : (this.data!.shared.ad ?? []).concat(C['station_ad'] ?? []),
       TO_NEWS: C['dj_to_news'] ?? [],
@@ -670,25 +770,8 @@ export class RadioService {
     // normal rotation. Slots repeat every `everyHours`; each one plays the station's next mix.
     const every = (R.mixSchedule?.everyHours ?? 3) * 3600;
     let nextMix = (R.mixSchedule?.firstAfterMinutes ?? 40) * 60 + r() * every;
-    while (true) {
-      if (mixes.length && clock >= nextMix) {
-        for (const part of nextMixParts()) {
-          yield part;
-          clock += part.type === 'part' ? part.end : 0;
-          count++;
-        }
-        nextMix += every;
-        if (avail('IDENT')) {
-          const id: Item = { type: 'ident', clip: nextOf('IDENT') as Clip };
-          yield id;
-          clock += durOf(id);
-          count++;
-          last['IDENT'] = { t: clock, n: count };
-        }
-        prev = 'IDENT';
-        run = 1;
-        continue;
-      }
+    // The next category: the station's transition table row for the previous one, one weighted pick (0x14245ddb0).
+    const pickCat = (): Category => {
       const row = (prev && T.transitions[prev]) || T.start || T.transitions['MUSIC'] || [];
       const factor = (c: RuleCondition): number => {
         switch (c.type) {
@@ -744,7 +827,127 @@ export class RadioService {
             break;
           }
       }
-      cat = resolve(cat);
+      return resolve(cat);
+    };
+
+    // What the DJ says over a song's intro or outro, as the game decides it: one weighted pick among the options of the
+    // station's DJ line set (radio_rules.json djLines; option sets 0x1f that the station object points to), then a
+    // line of the picked kind that fits the window. A weather line the weather doesn't call for, or a time-of-day line
+    // at night, means the DJ says nothing (0x14245a1a0 resolves to no line). `at` is the line's start on the
+    // programme clock, `next` the category after the song (null: a scheduled mix).
+    const djSet = R.djLines?.[R.stations?.[st.slug] ?? R.defaultTable ?? ''];
+    const general = C['dj_general'] ?? [];
+    const weatherLines = general.filter((c) => c.weather),
+      todLines = general.filter((c) => c.tod);
+    const lastLine: Record<string, number> = {}; // kind of line -> programme clock when one was last said
+    const hourAt = (at: number) => {
+      const d = new Date((startAt + at) * 1000);
+      return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+    };
+    const linesFor = (o: DjLineOption, at: number): Clip[] | null => {
+      switch (o.line) {
+        case 'intro':
+          return C['dj_intro'] ?? null;
+        case 'outro':
+          return C['dj_outro'] ?? null;
+        case 'time': {
+          if (!todLines.length) return null;
+          const part = partOfDay(Math.floor(hourAt(at)));
+          return todLines.filter((c) => c.tod === part);
+        }
+        case 'weather': {
+          if (!weatherLines.length) return null;
+          const k = this.weatherLineAt(startAt + at);
+          return k ? weatherLines.filter((c) => c.weather === k) : [];
+        }
+        default:
+          return null; // the game's lines about the player's car: none here
+      }
+    };
+    const talkOver = (which: 'intro' | 'outro', win: number, at: number, cur: Category, next: Category | null) => {
+      const set = djSet?.[which];
+      if (!set) {
+        // no DJ line set for this station: its plain line, or now and then another of its lines
+        const pool = C['dj_' + which];
+        return fitLine(pool, win, r) || (r() < (which === 'intro' ? 0.5 : 0.4) ? fitLine(plainLines(general), win, r) : null);
+      }
+      const factor = (c: RuleCondition): number => {
+        switch (c.type) {
+          case 'const':
+            return c.value ?? 1;
+          case 'secondsSinceLine': {
+            const L = lastLine[c.line ?? ''];
+            return L === undefined ? (c.never ?? 1) : curveAt(c.curve, at - L);
+          }
+          case 'currentIs':
+            return cur === c.cat ? (c.yes ?? 1) : (c.no ?? 1);
+          case 'nextIs':
+            return next === c.cat ? (c.yes ?? 1) : (c.no ?? 1);
+          case 'hourOfDay':
+            return curveAt(c.curve, hourAt(at));
+          default:
+            return -1;
+        }
+      };
+      const opts: { o: DjLineOption; pool: Clip[]; w: number; mod: number }[] = [];
+      for (const o of set) {
+        const pool = linesFor(o, at);
+        // dropped: the station has no lines of that kind, or none fits this window (the windows are the player's own
+        // limit). Kept: a weather or time-of-day kind that resolves to no line now; picking it means silence, as in
+        // the game (0x142459d50 fails, so 0x1411b1900 sets up no line)
+        if (!pool || (pool.length && !pool.some((c) => fitsWindow(c, win)))) continue;
+        let w = 1,
+          mod = 1,
+          applied = false;
+        for (const c of o.conditions ?? []) {
+          const f = factor(c);
+          if (f === -1) continue;
+          applied = true;
+          if (c.modifier) mod *= f;
+          else w *= f;
+          if (w === 0) break;
+        }
+        if (applied && w > 0) opts.push({ o, pool, w, mod });
+      }
+      for (const o of opts)
+        if (o.mod !== 1) for (const p of opts) if (p !== o) p.w *= o.mod;
+      const total = opts.reduce((sum, o) => sum + o.w, 0);
+      if (total <= 0) return null;
+      let x = r() * total,
+        chosen = opts[opts.length - 1];
+      for (const o of opts)
+        if ((x -= o.w) <= 0) {
+          chosen = o;
+          break;
+        }
+      const line = fitLine(chosen.pool, win, r);
+      if (line) lastLine[chosen.o.line] = at;
+      return line;
+    };
+
+    let pending: Category | null = null; // the next category, when it was picked early (see the songs below)
+    while (true) {
+      if (mixes.length && clock >= nextMix) {
+        for (const part of nextMixParts()) {
+          yield part;
+          clock += part.type === 'part' ? part.end : 0;
+          count++;
+        }
+        nextMix += every;
+        if (avail('IDENT')) {
+          const id: Item = { type: 'ident', clip: nextOf('IDENT') as Clip };
+          yield id;
+          clock += durOf(id);
+          count++;
+          last['IDENT'] = { t: clock, n: count };
+        }
+        prev = 'IDENT';
+        run = 1;
+        pending = null;
+        continue;
+      }
+      const cat = pending ?? pickCat();
+      pending = null;
       // the DJ hands over to the news where the station has a line for it
       if (cat === 'NEWS' && avail('TO_NEWS')) {
         const hand: Item = { type: 'to_news', clip: nextOf('TO_NEWS') as Clip };
@@ -752,19 +955,28 @@ export class RadioService {
         clock += durOf(hand);
         count++;
       }
-      let item: Item;
       if (isMusic(cat)) {
         const s = nextOf('MUSIC') as Station['songs'][number];
-        const iw = s.intro[1] - s.intro[0],
-          ow = s.outro[1] - s.outro[0];
+        const begin = clock;
         let intro: Clip | null = null,
           outro: Clip | null = null;
         if (r() < (R.djIntroChance ?? 0.6))
-          intro = fitLine(C['dj_intro'], iw, r) || (r() < 0.5 ? fitLine(C['dj_general'], iw, r) : null);
+          intro = talkOver('intro', s.intro[1] - s.intro[0], begin + s.intro[0], cat, null);
+        clock += s.dur;
+        count++;
+        last[cat] = { t: clock, n: count };
+        run = cat === prev ? run + 1 : 1;
+        prev = cat;
+        // what comes after the song decides whether the DJ talks over its outro (the game's outro conditions), so
+        // the next category is picked now; a scheduled mix due next counts as none
+        const mixDue = mixes.length > 0 && clock >= nextMix;
+        if (!mixDue) pending = pickCat();
         if (r() < (R.djOutroChance ?? 0.4))
-          outro = fitLine(C['dj_outro'], ow, r) || (r() < 0.4 ? fitLine(C['dj_general'], ow, r) : null);
-        item = { type: 'song', song: s, intro, outro };
-      } else item = { type: CAT_ITEM[cat as keyof typeof CAT_ITEM] ?? 'dj', clip: nextOf(cat) as Clip };
+          outro = talkOver('outro', s.outro[1] - s.outro[0], begin + s.outro[0], cat, pending);
+        yield { type: 'song', song: s, intro, outro };
+        continue;
+      }
+      const item: Item = { type: CAT_ITEM[cat as keyof typeof CAT_ITEM] ?? 'dj', clip: nextOf(cat) as Clip };
       yield item;
       clock += durOf(item);
       count++;
@@ -915,7 +1127,7 @@ export class RadioService {
         if (item.type === 'song') {
           // a one-track mix: stream it like a show part
           const s = item.song;
-          const known = this.trackTitles[s.trackid];
+          const known = this.titleOf(s);
           const asPart = {
             type: 'part', k: 0, n: 1, start: 0, end: s.dur,
             show: { id: st.slug, name: st.name, host: '', station: st.name, episodes: [] },
@@ -942,7 +1154,7 @@ export class RadioService {
       const d = buf.duration;
       if (item.type === 'song') {
         const s = item.song;
-        this.play(buf, this.musicGain, t, startOff);
+        this.play(buf, this.musicGain, t, startOff, s.headroom);
         const talk: string[] = [];
         let li = 0;
         for (const [w, line, lab] of [
@@ -951,13 +1163,15 @@ export class RadioService {
         ] as const) {
           if (!line) continue;
           const vb = lines[li++];
-          const at = start + w[0];
+          // the game times a line to end where its window ends (where the vocals come in), and never to start
+          // before the window does (0x1411b1900: start = max(end - length, window start))
+          const at = Math.max(start + w[0], start + w[1] - vb.duration);
           if (at < ctx.currentTime + 0.3) continue; // window already passed (joined mid-song)
-          this.play(vb, this.voiceGain, at);
+          this.play(vb, this.voiceGain, at, 0, line.headroom);
           this.duck(at, at + vb.duration);
-          talk.push(lab);
+          talk.push(lab + (line.weather ? ' (weather)' : line.tod ? ' (time of day)' : ''));
         }
-        const known = this.trackTitles[s.trackid];
+        const known = this.titleOf(s);
         const title = known
           ? `${known.title} — ${known.artist}`
           : (st.mode === 'talk' ? 'Segment ' : 'Track ') + s.trackid;
@@ -967,7 +1181,7 @@ export class RadioService {
         ]);
       } else {
         const c = item.clip;
-        this.play(buf, VOICE.has(item.type) ? this.voiceGain : this.musicGain, t, startOff);
+        this.play(buf, VOICE.has(item.type) ? this.voiceGain : this.musicGain, t, startOff, c.headroom);
         const kind = KIND[item.type] ?? item.type;
         this.setNow(kind, item.type === 'news' ? 'Weasel News bulletin' : kind, fileName(c.file), d, start);
       }

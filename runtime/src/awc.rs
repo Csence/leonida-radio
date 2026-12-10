@@ -212,6 +212,24 @@ pub fn channel_packets(src: &Source, h: &Streamed) -> Result<Vec<Vec<Vec<u8>>>> 
     Ok(out)
 }
 
+/// The headroom of clip `index` of the bank at `off`: the signed u16 at +10 of its format chunk
+/// (0x76), in hundredths of a dB. See `Runtime::headroom`.
+pub fn bank_clip_headroom(src: &Source, off: u64, index: usize) -> Result<i16> {
+    let b = header_bytes(src, off)?;
+    let h = parse_header(&b)?;
+    let clip = h
+        .streams
+        .iter()
+        .filter(|s| s.chunk(TAG_BANK_FORMAT).is_some() && s.chunk(TAG_DATA).is_some())
+        .nth(index);
+    let Some(clip) = clip else {
+        return bad(format!("the bank at {off:#x} has no clip {index}"));
+    };
+    let fmt = clip.chunk(TAG_BANK_FORMAT).unwrap();
+    let fb = src.read_at(off + fmt.off as u64, 12)?;
+    Ok(u16_at(&fb, 10)? as i16)
+}
+
 /// catalog2.bank_packets for clip `index` of the bank at `off`.
 pub fn bank_clip_packets(src: &Source, off: u64, index: usize) -> Result<Vec<Vec<u8>>> {
     let b = header_bytes(src, off)?;

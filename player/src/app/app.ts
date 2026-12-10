@@ -25,9 +25,16 @@ export class App {
   ];
 
   constructor() {
-    // Load the stations once the server says the extracted files are there.
+    // Load the stations once the server says the extracted files are there, and again when the library has just been
+    // set up again (from Settings, for example, to tag the weather lines).
+    let was = this.library.phase();
     effect(() => {
-      if (this.library.phase() === 'ready') this.radio.start();
+      const phase = this.library.phase();
+      if (phase === 'ready') {
+        if (was === 'extracting') this.radio.reload();
+        this.radio.start();
+      }
+      if (phase !== 'checking') was = phase;
     });
   }
 

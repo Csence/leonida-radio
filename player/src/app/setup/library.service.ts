@@ -39,6 +39,9 @@ export interface Settings {
   gameDir: string;
   libraryDir: string;
   runtime: RuntimeInfo;
+  /** The city the DJs' weather lines follow, as typed ('' when none), and the place it was found as. */
+  weatherCity: string;
+  weatherPlace: { name: string; region: string; country: string; lat: number; lon: number } | null;
 }
 
 /** What's extracted already (server/library.py check_library). */
@@ -168,7 +171,7 @@ export class LibraryService {
    * mode on a library that isn't prepared for it, for example, goes to the setup screen. Returns the refusal, if any.
    */
   async saveSettings(
-    patch: Partial<Pick<Settings, 'audioMode' | 'gameDir'>>,
+    patch: Partial<Pick<Settings, 'audioMode' | 'gameDir' | 'weatherCity'>>,
   ): Promise<JobError | null> {
     this.busy.set(true);
     try {

@@ -7,8 +7,10 @@ player uses to check for, and run, the extraction from the game files:
   POST /api/extract    {"gameDir": "...", "ignoreVersion": false}: start the extraction
   GET  /api/progress   progress of the running (or last) extraction
   POST /api/cancel     stop the running extraction (it can be resumed later)
-  GET  /api/settings   the saved settings (audio mode, game folder) and whether the runtime layer works
-  POST /api/settings   {"audioMode": "extract" | "runtime", "gameDir": "..."}: change and save them
+  GET  /api/settings   the saved settings (audio mode, game folder, weather city) and whether the runtime layer works
+  POST /api/settings   {"audioMode": "extract" | "runtime", "gameDir": "...", "weatherCity": "..."}: change and save
+                       them ("weatherCity": "" turns the weather off)
+  GET  /api/weather    the weather in the saved city, which picks the DJs' weather lines (weather.py)
 
 Audio modes (radio.config.json "audioMode"):
   extract   audio files are read from the library, where the extraction wrote them
@@ -18,6 +20,7 @@ Audio modes (radio.config.json "audioMode"):
 
 Where requests are served from:
   /app/...   the built player (web/ in the exe, build/web from source)
+  /content/... the shipped content only (the player merges its by-ear song titles with the game's own)
   anything else: the library (extracted audio, stations.json, logos), then the shipped content
              (station names, podcast list, rules, logo index)
 
@@ -39,6 +42,7 @@ from urllib.parse import unquote, urlparse
 import paths
 import audio_runtime
 import library
+import weather
 
 LOCAL_HOSTS = {'localhost', '127.0.0.1', '[::1]', '::1'}
 LIBRARY = paths.DEFAULT_LIBRARY   # set by serve()
@@ -88,7 +92,40 @@ def settings_snapshot():
         'libraryDir': LIBRARY,
         'runtime': {'available': lib is not None, 'version': audio_runtime.version(),
                     'error': None if lib else audio_runtime.load_error()},
+        'weatherCity': cfg.get('weatherCity', ''),
+        'weatherPlace': cfg.get('weatherPlace'),
     }
+
+
+_tags_cache = {'key': None, 'tagged': False}
+
+
+def weather_lines_tagged():
+    """Whether the library's stations.json tags the DJ lines about the weather and the time of day (older versions
+    didn't)."""
+    p = os.path.join(LIBRARY, 'stations.json')
+    try:
+        key = (p, os.stat(p).st_mtime_ns)
+    except OSError:
+        return False
+    if key != _tags_cache['key']:
+        manifest = library.load(p, {})
+        lines = [c for st in manifest.get('stations', []) for c in st.get('clips', {}).get('dj_general', [])]
+        tagged = any(c.get('weather') for c in lines) and any(c.get('tod') for c in lines)
+        _tags_cache.update(key=key, tagged=tagged)
+    return _tags_cache['tagged']
+
+
+def weather_snapshot():
+    """What /api/weather answers: the saved place and its weather now, or why there is none."""
+    place = load_config().get('weatherPlace')
+    out = {'place': place, 'weather': None, 'error': None, 'linesTagged': weather_lines_tagged()}
+    if place:
+        try:
+            out['weather'] = weather.current(place)
+        except weather.WeatherError as e:
+            out['error'] = {'code': 'weather_unavailable', 'message': str(e)}
+    return out
 
 
 def kill_tree(proc):
@@ -314,6 +351,8 @@ def resolve(url_path):
         return None
     if parts[:1] == ['app']:
         bases, parts = [paths.WEB], parts[1:]
+    elif parts[:1] == ['content']:   # the shipped files only, even where the library has its own copy
+        bases, parts = [paths.CONTENT], parts[1:]
     else:
         bases = [LIBRARY, paths.CONTENT]
     first = None
@@ -390,6 +429,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(JOB.snapshot())
         if path == '/api/settings':
             return self._json(settings_snapshot())
+        if path == '/api/weather':
+            return self._json(weather_snapshot())
         if path.startswith('/api/'):
             return self._json({'error': 'not found'}, 404)
         return super().do_GET()
@@ -424,14 +465,32 @@ class Handler(SimpleHTTPRequestHandler):
         if 'gameDir' in body:
             game_dir = str(body.get('gameDir') or '').strip().strip('"')
             new['gameDir'] = os.path.abspath(os.path.expanduser(game_dir)) if game_dir else ''
+        if 'weatherCity' in body:
+            city = ' '.join(str(body.get('weatherCity') or '').split())
+            if not city:
+                new.pop('weatherCity', None)
+                new.pop('weatherPlace', None)
+            elif city != cfg.get('weatherCity') or not cfg.get('weatherPlace'):
+                try:
+                    place = weather.find_place(city)
+                except weather.WeatherError as e:
+                    return self._json({'error': {'code': 'weather_unavailable', 'message': str(e)}}, 502)
+                if not place:
+                    return self._json({'error': {'code': 'city_not_found',
+                                                 'message': f'No place called "{city}" was found. Check the spelling, '
+                                                            'or try a nearby larger city.'}}, 400)
+                new['weatherCity'], new['weatherPlace'] = city, place
+        # The weather city can change while the extraction runs; the audio mode and the game folder can't.
+        core_changed = any(new.get(k) != cfg.get(k) for k in ('audioMode', 'gameDir'))
         if new != cfg:
-            if JOB.running():
+            if core_changed and JOB.running():
                 return self._json({'error': {'code': 'busy', 'message': 'Settings can\'t change while the '
                                                                         'extraction is running.'}}, 409)
             if new.get('audioMode') == 'runtime' and cfg.get('audioMode') != 'runtime' and not audio_runtime.load():
                 return self._json({'error': {'code': 'runtime_unavailable', 'message': audio_runtime.load_error()}}, 400)
             save_config(new)
-            RUNTIME.reset()
+            if core_changed:
+                RUNTIME.reset()
         self._json({'settings': settings_snapshot(), 'status': status()})
 
     def _extract(self):
@@ -549,8 +608,10 @@ class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         if self.command == 'GET' and not self.path.startswith('/api/') and 'Range' not in self.headers:
             self.send_header('Accept-Ranges', 'bytes')
-        # The player's page names its hashed bundles: always check it, so an updated player is picked up at once.
-        if urlparse(self.path).path in ('/app/', '/app/index.html'):
+        # The player's page names its hashed bundles, and the data files (stations.json, radio_rules.json, ...) change
+        # when the player is updated or the library set up again: always check them, so new ones are picked up at once.
+        path = urlparse(self.path).path
+        if path in ('/app/', '/app/index.html') or path.endswith('.json'):
             self.send_header('Cache-Control', 'no-cache')
         super().end_headers()
 

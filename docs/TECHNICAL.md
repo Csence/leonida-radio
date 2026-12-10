@@ -29,7 +29,10 @@ These are the technical notes behind the extraction and the player: how the game
    - `beat` markers and `low` / `medium` / `high` energy markers.
 
    Marker names are joaat hashes, decoded by brute force.
-5. **DJ line names** are joaat hashes too (`id = joaat(name) & 0x1FFFFFFF`). Recovered so far: `dj_intro_NN`, `dj_outro_NN`, `dj_to_news_NN`. The other lines in each bank use names not found yet, so they're grouped as `dj_general`.
+5. **DJ line names** are joaat hashes too (`id = joaat(name) & 0x1FFFFFFF`). Recovered so far: `dj_intro_NN`, `dj_outro_NN`, `dj_to_news_NN`. The other lines in each bank are grouped as `dj_general`. Some of their names were found by hashing likely names; each name below matches an unbroken run from `_01`, which rules out chance matches:
+   - **`dj_weather_good_NN` and `dj_weather_bad_NN`:** lines about the weather: 258 in all (150 good, 108 bad), in 17 music stations, with 3–14 good and 3–10 bad each. Transcribed samples show the good ones are about sunshine and heat, and the bad ones about rain and storms. `stations.json` tags them `"weather": "good"` or `"bad"` (see [Weather](#weather)).
+   - **`dj_tod_morning_NN`, `dj_tod_afternoon_NN` and `dj_tod_evening_NN`:** lines about the time of day, 316 in 17 stations (114, 99 and 103). Their names came from the code that picks them (see [DJ talk-over](#dj-talk-over)); there are no `dj_tod_night` lines. `stations.json` tags them `"tod": "morning"` and so on.
+   - **`dj_to_ads_NN`**, **`dj_to_night_NN`** and **`dj_to_day_NN`:** hand-offs to an ad break, and to the night and day programmes. They stay untagged in `dj_general`, because the player has no slot for them yet.
 
 ### What the export writes
 
@@ -48,7 +51,7 @@ All in the library folder (`library\` next to `RadioPlayer.exe`).
 | `stations/st_<offset>/dj_intro/` | DJ lines the game calls `dj_intro_NN`, made to be spoken over a song's intro |
 | `stations/st_<offset>/dj_outro/` | `dj_outro_NN`, spoken over a song's outro |
 | `stations/st_<offset>/dj_to_news/` | `dj_to_news_NN`, hand-offs to the news |
-| `stations/st_<offset>/dj_general/` | The rest of the station's DJ speech bank (names not recovered) |
+| `stations/st_<offset>/dj_general/` | The rest of the station's DJ speech bank. Weather and time-of-day lines are tagged in `stations.json` (`"weather"`, `"tod"`) |
 | `stations/st_<offset>/dj_solo/` | Longer mono DJ segments stored as streams |
 | `stations/st_<offset>/ident/` | Short stereo clips (under 25 s): station idents, jingles, stingers |
 | `stations/st_<offset>/station_ad/` | Longer stereo clips in the station's own archive (ads, promos) |
@@ -248,15 +251,67 @@ What the standard table gives, simulated over 24 hours on three stations:
 |---|---|
 | MUSIC, MUSIC_NIGHT, MUSIC_DJ2 | the station's songs. The night and second-DJ lists aren't separated in the extracted audio. |
 | IDENT | `ident` |
-| DJ_BANTER | `dj_general` lines over 6 s |
+| DJ_BANTER | untagged `dj_general` lines over 6 s (weather and time-of-day lines are said over songs instead) |
 | DJ_BANTER_STORY | `dj_solo`, the long DJ segments |
 | ADVERT | shared ads plus the station's own ads |
 | NEWS | `shared/news`, after a `dj_to_news` line |
 
-Songs get DJ lines over their intro and outro markers (`djIntroChance` and `djOutroChance` in the rules file), with the music ducked under the voice.
+### DJ talk-over
+
+Songs get DJ lines over their intro and outro markers, with the music dipped a little under the voice (see [How the radio is mixed](#how-the-radio-is-mixed)). `djIntroChance` and `djOutroChance` in the rules file say how often the DJ talks over a song at all.
+
+**What the DJ says** is the game's own choice. Each music station object points to two DJ line option sets next to its transition table: one for song intros (`+0x24`) and one for outros (`+0x28`). They're in `radio_rules.json` as `djLines`, per table. Each talk-over makes one weighted pick among the set's options, with conditions as in the transition tables, and then plays a line of that kind that fits the window:
+
+| Option | Weight in the standard set | Line |
+|---|---|---|
+| `intro` / `outro` | 0.5 | `dj_intro_NN` / `dj_outro_NN` |
+| `time` | 0 until 500 s after the last time-of-day line, rising to 1.5 at 1,200 s; 0.7 before the first | `dj_tod_<part of day>_NN` |
+| `weather` | 0 until 700 s after the last weather line, then 1.5; 0.7 before the first | `dj_weather_good_NN` or `dj_weather_bad_NN`, see [Weather](#weather) |
+| two or three contexts about the player in the game (one builds a line name from their vehicle) | 1.0 | none here: dropped |
+
+- **Outros** are dropped before an ad, the news, DJ banter or a talk segment, so the station's own hand-off plays instead. The player picks the next category before the song plays, so it knows what comes after.
+- **Per station:** most stations share the standard set. Symphony FM weighs time and weather lines at 2.0. Circoloco's DJs talk over songs only between 6:00 and 21:00.
+- **Picking the line** (`0x14245a1a0`): time of day by the hour. The game's hour ranges are tuning values set at run time; the player uses morning 5–12, afternoon 12–17 and evening 17–22, and says nothing at night. Weather as below.
+- **One pick per talk-over, and silence when it finds no line.** `0x1411b1900` sets up the talk-over: it is method 54 of the DJ speech object. It calls `0x142459d50`, which first has `0x141f743c0` make one weighted pick in the station's option set (the generic option picker `0x1401cb460`) and then has `0x14245a1a0` turn the picked context into a line. If that gives no line, `0x142459d50` fails, `0x1411b1900` returns false, and nothing on that path picks again. The only fallback, at `+0x110`, is for a line that can't be found in the bank. The player drops an option beforehand only when the station has no lines of that kind, or none fits the window (its own limit).
+- **Follow-up lines:** the weather, time-of-day and car contexts each name a follow-up context (`0x737dad87`). `0x141f743c0` swaps it for a station context only when flags that look like "in a vehicle" are set, so the player leaves it out.
+- **Stations without a set** (none of the music stations) fall back to the plain intro or outro line, or now and then another untagged DJ line.
+- **Assumptions:** `currentIs` is read as the song's own category and `nextIs` as the item after it. The game's names for them only say "current" and "other" item. Read this way, the `currentIs` conditions never change anything, because the song is always music.
+- **The effect:** over 2,500 items on every music station, the DJs talk over 20–35 of 100 song intros and 7–13 outros, depending on the weather. That's against 42 and 27 before the sets were used. Most of the difference is the game's: no outros before ads and the news, and silence when the time or the weather gives nothing to say.
+
+### Weather
+
+The weather lines follow the real weather in a city the listener picks on the Settings tab, by the game's rule:
+
+| In the game (`0x14245a1a0`) | In the player |
+|---|---|
+| **Rain** (the weather's rain value at `0x14ab46204` is 0.05 or more): a bad line | Drizzle, rain, snow, showers or thunderstorms in the city: a bad line |
+| **Sunny** (the current and the next weather type both have a sun property, `0x14181cba0`) and the hour is 9 to 15: a good line | Clear or partly cloudy, between 9:00 and 15:59 the city's local time: a good line |
+| Otherwise: no line | Overcast, fog, outside those hours, or the weather unknown: no line |
+
+- **Without a city** it's always sunny, as in Vice City, on the listener's clock: good lines from 9:00 to 15:59, no bad ones.
+- **Lookup:** `server/weather.py` finds the city with Open-Meteo's geocoding API, once, when it's saved. Its weather is then fetched with Open-Meteo's forecast API, which needs no key. The server reports `rain`, `sunny` and the city's UTC offset, and the player applies the rule. Each reading is cached for 20 minutes. After a failed refresh the last reading is used for up to 3 hours, then the weather counts as unknown. Only the typed name, and then the place's coordinates, are sent.
+- **The game's own `WEATHER` category** isn't how these lines play. None of the 14 transition tables offers it.
+- **Older libraries** have no tags, so their DJs say only plain intro and outro lines over songs. The Settings tab offers to set the library up again. That rewrites `stations.json` and keeps the files.
+
+Weather data by [Open-Meteo.com](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Location data based on [GeoNames](https://www.geonames.org/).
+
+### How the radio is mixed
+
+Worked out from `game_scarlett_master.exe` (with REA) and the audio metadata in `audio.rpf`. It decides how songs, DJ lines, idents and ads sit against each other, so the player follows it to sound smooth rather than notchy.
+
+| What | The game | Where it was found | The player |
+|---|---|---|---|
+| **Level of each file** | The game's audio is peak-normalised when it's built: every file peaks at about −1 dBFS. Each file's `headroom` (hundredths of a dB) says how much quieter the game plays it. Songs are mostly 1–4 dB down, DJ lines 0–2 dB, idents up to 6.6 dB. With it, everything lands at a similar loudness, about −14 to −20 dB RMS, with the mastered balance kept. | Data: the u16 at +8 of a streamed channel's entry, and at +10 of a bank clip's format chunk (0x76). Measured on 33 files (peaks against headroom). | `stations.json` carries `headroom`, and each file plays at 10^(−headroom / 2000). Older libraries without it fall back to measuring each file and evening it out around −15 dB. |
+| **When a DJ line starts** | It's timed to **end** where its window ends (the intro's or outro's end marker, where the vocals come in), and never to start before the window does: start = max(end − length, window start). | Code: `0x1411b1900` computes the start from the line length in ms (× −0.001) plus the window's end, clamped to its start. | The same. |
+| **Radio bus** | Each of 8 radio slots is a small mixer chain: `RadioDSP_n` (three stereo pairs, the DJ's voice `SpchDsp_n` among its inputs), then `RadioDjSc_n`, `Radio_S_n` and `Radio_M_n`, then the music buses. The station's data names an effect for `RadioDjSc_n` and one for `Radio_S_n`. | Code: `0x1425a8140` builds the chain, `0x145cb2ce0` routes the speech, `0x140a32750` attaches the two effects (type 0x0d objects named at +0x30 and +0x2c of the station's settings). | Music and voice go through one compressor. |
+| **Compression** | The audio config metadata has a `radio_compressor` preset: −10 dB threshold, 2:1, 30 ms attack, 120 ms release. | Data: the type 0x11 object named `radio_compressor` in file 1 of the audio metadata. Which submix it's on wasn't traced; on the radio bus is an inference. | A Web Audio compressor with those settings, with its automatic make-up gain taken off again. It levels songs, and a DJ line pushes the music down a little. |
+| **Dip under the DJ** | Not found. The `RadioDjSc` ("DJ sidechain") submix suggests the effect there is keyed by the voice, but its settings weren't traced. | | The player's own: the music glides down to 0.6 (about −4.4 dB) over the last 0.35 s before the line and back up over about a second after it. It always starts from the current level, so close lines and skips never make it jump. |
+
+- **Not checked:** how the game moves from one item to the next (back to back, or overlapping). The player plays them back to back.
+- **Effect presets:** the audio config holds 82 compressor presets (type 0x11). Besides `radio_compressor` and `music_compressor` (−10 dB, 0.5), one has a 40:1 ratio, −12 dB threshold and 0.5 s release, which is the shape of a ducker; which object uses it is not known.
 
 **Playback details:**
-- Every item is normalised to about −15 dB. Songs vary by about 6 dB as stored, while clips are already near −15 dB.
+- Each file plays at the game's level for it (its `headroom`, above).
 - The ~1 s of silence stored at the start of each song is skipped.
 - A song and its DJ lines are all decoded before the song starts.
 - Starts, joins and skips get short fades, so there are no clicks.
@@ -276,8 +331,12 @@ Talk stations use `talkProgramme()`. A station with known shows rotates through 
   - **Layout:** the radio table is a hash-map page (at file offset `0x1c1c010`) followed by a pool of strings. Its keys are joaat hashes of `<track id>S` (the title) and `<track id>A` (the artist).
   - **Languages:** the table appears once per language, and the first copy is English. For another game build, the reader scans for the first table that names at least 500 tracks.
   - **Coverage:** it names 843 track IDs, including talk show segments and Drunk Kings episodes.
+  - **The general text table** names 10 more tracks that the radio table leaves out. It's the game's main English text: mission lines, item names and so on. It's one 3.8 MB PRD0 resource at `0x19be010` (one copy per language), with its strings inside. Its descriptor (pointed to from header `+0x38`) gives the entry area (16-byte entries from `0x60`, 36,888 used) and the string area (`0x110060`, two 1 MB segments). The same `<track id>S` / `<track id>A` keys find them.
+    - **The string numbers drift:** for numbers 18,257–20,946 the string is one later than a count of NUL-separated strings gives, and from 28,238 on it's exact again. Where it switches back isn't known. So the extractor (`titles::fill_from_game_text`) takes the string at the number or the one after it, whichever is a song in the station credits, and skips the track if neither is.
+    - **Found this way:** Dirty South Classics 5060, Emotion 98.3 6042, Gloriana 2041, Kaleidoscope 1128, Stockyard 2516, The Sniper of La Perle 2402, V-Rock 2452 and 2373, Cocoteo FM 4047 and 4048. Each is a credited song of its own station, and 4047 matches what its lyrics say. The artist comes from the radio table, which often has the artist but not the title, then from the general table, then from the credits.
   - **Checks:** it agrees with all three titles that had been confirmed by ear. Its titles also place folder `st_26c415000` as Worldwide FM: 37 of its 38 titled songs are in Worldwide FM's credits and in no other station's.
-  - **Shipped fallback:** the shipped `content/track_titles.json` (the by-ear titles) is used only until the extraction has written the library's copy.
+  - **Shipped titles:** `content/track_titles.json` holds titles confirmed by ear. The player merges them with the library's copy, and the game's own titles win where both have one, so the shipped ones fill in tracks the text table doesn't name. Songs stored without a track ID (0) are keyed `src:<offset>`. The server serves the shipped copy at `/content/track_titles.json`.
+  - **By ear:** Radio On-U's 2254 and two of its ID-0 songs, and Worldwide FM's ID-0 song, were named by their lyrics. Radio On-U's 4173–4177 turned out to be five 1980s pop songs ("Caribbean Queen", "Modern Love", "Working for the Weekend", "Jump (For My Love)", "Give Me All Your Lovin'"). They're stored in a five-song archive next to the station (`0x1eeb58000`), which the grouping joins to it, but they're not in its credits. Still unnamed: Vice City Rap Radio 1522 and 1523 (both rap; the credits leave only "RCKSTRL!VING" unmatched, and neither transcript settles it), Worldwide FM 1804, and Honey FM's 2108 show segments ("Liquid City").
 - **`station_info.json`:** each station's genre and hosts, keyed by folder.
 
 ## Podcasts
@@ -341,11 +400,19 @@ Station names, podcast episodes and the few known song titles were worked out by
 
 `radio_extract dump-textures <pack.ttpf> <out dir> <texture number> ...` writes single textures from a TTDB pack as PNG, which is useful for looking around beyond what the player needs. The Python extraction this replaced (in the git history) also had `ttdb_textures.py`, which draws contact sheets of a whole pack.
 
+## What the game has that the player doesn't
+
+An audit on 2026-12-10 compared the library with the game three ways:
+- **Every audio container in `audio.rpf`:** all of the station archives' streams and DJ bank clips are in `stations.json`, except duplicate copies (above) and three stereo clips in DJ banks, which the grouping skips. The rest of `audio.rpf` is the game's other sound: about 1.6 million clips of speech and effects. Around 100 stereo streams between the station archives aren't radio either: the world-sound metadata (shops, the mall's PA, venues) uses them, not the radio file.
+- **The radio metadata:** following every station object's references down to audio streams (134 objects with streams, counting each station's variants) finds only what's in the library, apart from three tracks. Those were left out by a duplicate rule that only compared lengths rounded to the second: a second version of Vice City Rap Radio's track 1510, and two Honey FM show 2108 segments. They render differently from the kept ones, so the rule now needs lengths within 0.05 s, and they're in.
+- **The DJ line names the code uses:** intro, outro, time of day and weather are all tagged. The vehicle contexts ask for `DJ_INTRO_<model>` / `DJ_OUTRO_<model>` lines, about the player's car. Those lines are extracted with the rest of `dj_general`, but the player has no car to say them about.
+
 ## Open questions
 
-- **`dj_general`** lines aren't sub-categorised: time of day, generic chatter, weather and so on.
-- **Weather and music beds.** No weather pool was found; weather seems to live inside the stations' own DJ clips. Some speechless pools may be the beds that play under DJ banter, but that isn't confirmed.
+- **`dj_general`** lines are only partly named: the weather lines, the ad, night and day hand-offs, and the rest (generic chatter, time of day and so on) still unnamed.
+- **Music beds.** Some speechless pools may be the beds that play under DJ banter, but that isn't confirmed.
 - **Talk station structure is partly guessed.** The Wipe and WKTT are archives of segments that share only 2–3 track IDs, grouped into episodes by transcript.
 - **Long-form streams.** Long streams that aren't assigned to a station, or to a mix above, are grouped into a `st_longform` folder. Their names and places in the game aren't known.
-- **Coverage.** 904 of the 910 tracks that carry a track ID are exported. The other 6 are exact duplicates (same ID and length). Songs without `dj` markers play with no talkover.
+- **Coverage.** 907 of the 910 tracks that carry a track ID are exported. Two of the other three are byte-identical copies (Honey FM 9055 and 9058). The third is a one-channel copy of The Vault's 84-minute mix, which no station references. Songs without `dj` markers play with no talkover. See [What the game has that the player doesn't](#what-the-game-has-that-the-player-doesnt).
+- **Songs the game lists but doesn't ship.** Four song streams that station objects reference (on Vice City Rap Radio, Honey FM, Flash FM and Gloriana) have no audio in `audio.rpf`, `packs.rpf` or the readable packs. Neither do nine credited songs whose track IDs are in the title table: six on Radio On-U (2219, 2229, 2230, 2242, 2250, 2251) and three on Worldwide FM (1843, 1855, 1861). They may have been cut, or stream from somewhere else.
 - **Classification by shape.** Clips other than the named DJ lines were sorted by mono/stereo and length, and haven't been checked by ear.

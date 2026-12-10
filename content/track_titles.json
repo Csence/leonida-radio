@@ -1,4 +1,9 @@
 {
+  "1128": {
+    "title": "Chia Tay Trong Mua",
+    "artist": "Phuong Thanh",
+    "source": "game text table (data.rpf), matches the station credits"
+  },
   "2014": {
     "title": "I Got What It Takes",
     "artist": "Koko Taylor",
@@ -12,6 +17,96 @@
   "2039": {
     "title": "Bright Lights, Big City",
     "artist": "Keith Richards",
+    "source": "lyrics"
+  },
+  "2041": {
+    "title": "Hoodoo Blues",
+    "artist": "Lightnin' Slim",
+    "source": "game text table (data.rpf), matches the station credits"
+  },
+  "2254": {
+    "title": "Ragnampaiza Version",
+    "artist": "The Revolutionaries",
+    "source": "lyrics"
+  },
+  "2373": {
+    "title": "Give Me All Your Love",
+    "artist": "Whitesnake",
+    "source": "game text table (data.rpf), matches the station credits"
+  },
+  "2402": {
+    "title": "Jessica",
+    "artist": "Michaël Brun w/ J Balvin, SAINt JHN, Charly Black & J Perry",
+    "source": "game text table (data.rpf), matches the station credits"
+  },
+  "2452": {
+    "title": "Cherry Pie",
+    "artist": "Warrant",
+    "source": "game text table (data.rpf), matches the station credits"
+  },
+  "2516": {
+    "title": "Soon",
+    "artist": "Holy Ghost!",
+    "source": "game text table (data.rpf), matches the station credits"
+  },
+  "4047": {
+    "title": "Besito",
+    "artist": "Judeline",
+    "source": "lyrics"
+  },
+  "4048": {
+    "title": "Hecho para ti",
+    "artist": "Latin Mafia & Omar Apollo",
+    "source": "lyrics"
+  },
+  "4173": {
+    "title": "Caribbean Queen",
+    "artist": "Billy Ocean",
+    "source": "lyrics; length matches the original release. Not in Radio On-U's credits: one of five 1980s songs stored next to the station"
+  },
+  "4174": {
+    "title": "Modern Love",
+    "artist": "David Bowie",
+    "source": "lyrics; length matches the original release. Not in Radio On-U's credits: one of five 1980s songs stored next to the station"
+  },
+  "4175": {
+    "title": "Working for the Weekend",
+    "artist": "Loverboy",
+    "source": "lyrics; length matches the original release. Not in Radio On-U's credits: one of five 1980s songs stored next to the station"
+  },
+  "4176": {
+    "title": "Jump (For My Love)",
+    "artist": "The Pointer Sisters",
+    "source": "lyrics; length matches the original release. Not in Radio On-U's credits: one of five 1980s songs stored next to the station"
+  },
+  "4177": {
+    "title": "Give Me All Your Lovin'",
+    "artist": "ZZ Top",
+    "source": "lyrics; length matches the original release. Not in Radio On-U's credits: one of five 1980s songs stored next to the station"
+  },
+  "5060": {
+    "title": "Bitch I'm Me",
+    "artist": "Brisco",
+    "source": "game text table (data.rpf), matches the station credits"
+  },
+  "6042": {
+    "title": "Dream Weaver",
+    "artist": "Gary Wright",
+    "source": "game text table (data.rpf), matches the station credits"
+  },
+  "src:0x1ed4cc000": {
+    "title": "Jah Jah Dub The Conqueror",
+    "artist": "The Aggrovators, Linval Thompson, Bunny Lee & Prince Fatty",
+    "source": "lyrics"
+  },
+  "src:0x1ed83b000": {
+    "title": "Mr. Cop",
+    "artist": "Gregory Isaacs",
+    "source": "lyrics"
+  },
+  "src:0x271631000": {
+    "title": "Love From The Sun (Louie Vega's We Out Here Edit)",
+    "artist": "Elements Of Life ft. Rahsaan Patterson & Cindy Mizelle",
     "source": "lyrics"
   }
 }

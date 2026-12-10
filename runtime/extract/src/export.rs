@@ -81,6 +81,7 @@ impl Exporter<'_> {
             let c = self.cat[&off];
             let rel = format!("{folder}/{prefix}_{k:03}.opus");
             let p = path_of(self.out, &rel);
+            let mut tag = None;
             let dur = match (si, c) {
                 (None, Entry::Stream(s)) => {
                     if self.write_audio {
@@ -92,6 +93,7 @@ impl Exporter<'_> {
                     if self.write_audio && !p.exists() {
                         self.write(&p, Src::BankClip(off, si))?;
                     }
+                    tag = crate::defs::line_tag(b.streams[si].id);
                     b.streams[si].dur
                 }
                 _ => return radio_runtime::error::bad(format!("{} is not the kind of container the station list says", hex(off))),
@@ -100,10 +102,26 @@ impl Exporter<'_> {
                 None => hex(off),
                 Some(si) => format!("{}:{si}", hex(off)),
             };
-            out.push(json!({"file": rel, "dur": round(dur, 2), "src": src}));
+            let hr = self.headroom(match si {
+                None => Src::Stream(off),
+                Some(si) => Src::BankClip(off, si),
+            })?;
+            let mut entry = json!({"file": rel, "dur": round(dur, 2), "src": src, "headroom": hr});
+            if let Some((field, value)) = tag {
+                entry[field] = json!(value);
+            }
+            out.push(entry);
             tick(&rel);
         }
         Ok(out)
+    }
+
+    /// How much quieter than its file the game plays a source, in hundredths of a dB (see
+    /// radio_runtime::Runtime::headroom). The player turns it into the file's gain.
+    fn headroom(&self, src: Src) -> Result<i16> {
+        let hr = self.rt.headroom(src)?;
+        crate::util::pace(4096);
+        Ok(hr)
     }
 
     fn stream(&self, off: u64) -> Result<&crate::catalog::StreamEntry> {
@@ -204,7 +222,7 @@ impl Exporter<'_> {
                     "file": rel, "trackid": tid, "dur": c.dur,
                     "intro": [at("intro_start", json!(0)), at("intro_end", json!(0))],
                     "outro": [at("outro_start", dur.clone()), at("outro_end", dur)],
-                    "energy": energy, "src": hex(off),
+                    "energy": energy, "src": hex(off), "headroom": self.headroom(Src::Stream(off))?,
                 }));
                 tick(&rel);
             }
@@ -231,7 +249,8 @@ impl Exporter<'_> {
                         self.export_stream(off, &path_of(self.out, &rel), c.nch)?;
                     }
                     sum += c.dur;
-                    parts.push(json!({"file": rel, "trackid": tid, "dur": c.dur, "src": hex(off)}));
+                    let hr = self.headroom(Src::Stream(off))?;
+                    parts.push(json!({"file": rel, "trackid": tid, "dur": c.dur, "src": hex(off), "headroom": hr}));
                     tick(&rel);
                 }
                 mixes.push(json!({"title": mx.title, "dur": round(sum, 2), "parts": parts}));

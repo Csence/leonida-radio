@@ -3,6 +3,7 @@
 A player for the in-game radio of **Grand Theft Auto VI**, running in your browser on your own PC. Use it to listen to the stations outside the game:
 
 - **Music stations** play as they do in the game. DJs talk over song intros and outros, and there are idents, ad breaks and Weasel News bulletins.
+- **The DJs' weather talk** can follow the real weather in your city: on a rainy day they talk about the rain, on a sunny day about the sunshine.
 - **Talk stations and podcasts** play their shows episode by episode.
 
 **This repository contains no game content.** It has no audio or images from the game, and no game text. The only data taken from the game is factual: station names, song titles, track IDs, and where each station's audio is in `audio.rpf` (offsets and lengths). The player only works with your own copy of the game. The first time you start it, it asks for your game folder and how to use it: **extract** the audio once (about 5 GB, then the game isn't needed), or **play from the game files**, where a small Rust runtime layer reads each song from the game while you listen. You can switch later on the **Settings** tab.
@@ -158,7 +159,7 @@ The paths in the table are in the library folder.
 
 | Key | Action |
 |---|---|
-| ← → or the mouse wheel | Move along the stations. A station tunes in once you stop on it. |
+| ← → or the mouse wheel (anywhere on the page) | Move along the stations. A station tunes in once you stop on it. The list is endless: after the last station comes the first again. |
 | ↑ ↓ | Switch between Radio and On Demand. |
 | Enter or click | Tune in now. |
 | M | Mute (radio off). |
@@ -175,6 +176,7 @@ The paths in the table are in the library folder.
 - **Where the audio comes from:** extracted files, or the game files through the runtime layer. It also shows whether the runtime layer loaded.
 - **Game folder:** where the game is installed.
 - **Library folder:** where the player keeps its files. Start the player with `--library` to change it.
+- **Weather:** a city. The DJs' weather lines then follow its weather the way the game decides them, looked up on [Open-Meteo](https://open-meteo.com/) every few minutes while the player runs. In the rain they talk about the rain, and on a sunny day between 9:00 and 15:59 about the sunshine. Otherwise they leave the weather alone. With no city it's always sunny, as in Vice City. Only the city name and its coordinates are sent. A library set up by an older version doesn't know which lines are about the weather and the time of day yet; the page then offers **Update the library**, which keeps the files.
 - **Save** applies the change at once. If the library isn't ready for the new choice, the page says so and **Set it up** or **Extract** opens the setup screen.
 
 ## What's in this repository
@@ -183,12 +185,13 @@ The paths in the table are in the library folder.
 |---|---|
 | `player/` | The player, an Angular app. Builds into `build/web/`. |
 | `server/main.py` | The program's entry point: starts the server and opens the browser, or runs the extraction with `--extract`. |
-| `server/radio_server.py` | Local web server: serves the player and the audio (from the library, or built by the runtime layer), runs the extraction (`/api/status`, `/api/extract`, `/api/progress`, `/api/cancel`) and saves the settings (`/api/settings`). Listens on 127.0.0.1 only. |
+| `server/radio_server.py` | Local web server: serves the player and the audio (from the library, or built by the runtime layer), runs the extraction (`/api/status`, `/api/extract`, `/api/progress`, `/api/cancel`), saves the settings (`/api/settings`) and reports the weather in the chosen city (`/api/weather`). Listens on 127.0.0.1 only. |
+| `server/weather.py` | Looks up the chosen city and its weather on Open-Meteo, and says which DJ weather lines fit. |
 | `server/paths.py` | Where the player, the shipped content, the library, the settings and the extraction program are, in the exe and from source. |
 | `server/library.py` | The checks the server makes: which game files are there, and what's extracted. |
 | `server/audio_runtime.py` | Loads the runtime audio layer (`radio_runtime.dll`) for the server. |
 | `runtime/` | The Rust part. `src/` is the runtime audio layer, which builds audio files from `audio.rpf` on request. `extract/` is the extraction (`radio_extract.exe`), which reads the game's formats and writes the library with the same audio code. `check_against_library.py` checks the runtime layer against an extracted library. See [docs/TECHNICAL.md](docs/TECHNICAL.md). |
-| `content/` | The player's own data, built into the exe: station names (`station_names.json`), genres and hosts (`station_info.json`), credits links (`station_credits.json`), song titles confirmed by ear (`track_titles.json`, used until the extraction has written the game's own), the podcast episode list (`podcasts.json`), the programming rules (`radio_rules.json`), which logo goes with which station (`logos/logos.json`), and the station index for playing from the game files (`runtime_index.json`, generated, see `docs/TECHNICAL.md`). |
+| `content/` | The player's own data, built into the exe: station names (`station_names.json`), genres and hosts (`station_info.json`), credits links (`station_credits.json`), song titles confirmed by ear (`track_titles.json`, which fill in tracks the game's own titles don't name), the podcast episode list (`podcasts.json`), the programming rules (`radio_rules.json`), which logo goes with which station (`logos/logos.json`), and the station index for playing from the game files (`runtime_index.json`, generated, see `docs/TECHNICAL.md`). |
 | `build.ps1` | Builds `dist/RadioPlayer.exe` (Windows). |
 | `build.sh` | Builds `dist/RadioPlayer` (Linux). |
 | `requirements.txt` | What the build needs: PyInstaller. |
@@ -248,7 +251,7 @@ From source, `library/` and `radio.config.json` are in the repository folder.
 |---|---|
 | `setup/library.service.ts` | Asks the server what's extracted, starts the extraction, polls its progress |
 | `setup/setup-screen.*` | The setup screen: extract or play from the game files, missing files, game folder, progress bar, errors |
-| `settings/settings-page.*` | The Settings tab: audio mode and game folder |
+| `settings/settings-page.*` | The Settings tab: audio mode, game folder and weather city |
 | `radio/radio.service.ts` | The engine: loads the data files and runs the programme (music, DJ talk-over, ads, news), talk shows, podcasts and Live mode |
 | `radio/radio-selector.*` | The selector strip |
 | `radio/station-tile.*` | Tile artwork: the extracted logo, or a generated card |
@@ -259,11 +262,14 @@ From source, `library/` and `radio.config.json` are in the repository folder.
 
 ## Known gaps
 
+- **A few credited songs have no audio.** Nine songs in the game credits (six on Radio On-U, three on Worldwide FM) and four songs the stations list aren't in any game file the player can read. See [docs/TECHNICAL.md](docs/TECHNICAL.md#what-the-game-has-that-the-player-doesnt).
 - **A few songs have no title.** The game's text table gives a title and artist for 843 track IDs, which covers almost every song. The tracks it doesn't name show their track number.
 - **Scheduled mixes run on a reconstructed timetable.** The game plays each station's mixes and DJ sets at set times, but the timetable for them hasn't been decoded. The player gives each such station a slot every 6 hours, set by `mixSchedule` in `radio_rules.json`, and each slot plays the station's next mix. See [Scheduled mixes](docs/TECHNICAL.md#scheduled-mixes).
 
 ## License
 
 The code in this repository is released under the [MIT License](LICENSE). It covers only the code here, not any game content: the audio, logos and text you extract belong to their owners.
+
+**Weather data** by [Open-Meteo.com](https://open-meteo.com/), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Location data based on [GeoNames](https://www.geonames.org/).
 
 **Third-party code.** The BCPack decoder (`runtime/extract/src/logos/bcpack.rs` and its tables) is adapted from [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs) by Ahmet Dedeler, which uses rANS tables and decoder logic from Microsoft's [silicon-rans](https://github.com/microsoft/silicon-rans). Both are MIT-licensed. Their license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -83,3 +83,30 @@ form {
     margin-top: 10px;
   }
 }
+
+.weather {
+  margin-top: 28px;
+  padding-top: 4px;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+
+  .field input.text {
+    font: inherit;
+    font-size: 14px;
+  }
+
+  .state .more {
+    margin-top: 8px;
+  }
+
+  .hint-inline {
+    color: rgb(255 255 255 / 0.55);
+  }
+
+  .credit {
+    margin-top: 16px;
+
+    a {
+      color: inherit;
+    }
+  }
+}

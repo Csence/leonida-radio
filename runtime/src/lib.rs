@@ -146,6 +146,21 @@ impl Runtime {
         w.finish()
     }
 
+    /// How much quieter than the file the game plays this source, in hundredths of a dB. The game's
+    /// audio is peak-normalised when it's built (every file peaks at about -1 dBFS), and each
+    /// channel's headroom records how far it was raised, so playback lowers it by that much again.
+    /// For a stream it is the lowest of its channels: the music layer render() keeps from a layered
+    /// container is the one with the lowest headroom.
+    pub fn headroom(&self, src: Src) -> Result<i16> {
+        match src {
+            Src::BankClip(off, clip) => awc::bank_clip_headroom(&self.src, off, clip),
+            Src::Stream(off) => {
+                let h = awc::read_streamed(&self.src, off)?;
+                Ok(h.channels.iter().map(|c| c.headroom as i16).min().unwrap_or(0))
+            }
+        }
+    }
+
     /// Samples at 48 kHz in the file render() makes for this source: what a podcast's chapter
     /// times are counted in.
     pub fn samples(&self, src: Src) -> Result<u64> {

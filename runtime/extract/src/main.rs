@@ -402,7 +402,13 @@ fn run(a: &Args, rep: &mut Reporter) -> Result<(), Fail> {
             rep.update(0.5, &format!("{n} stations in the credits"), true);
         }
         if !titles_path.is_file() {
-            let found = titles::find(&data, &mut rep.progress());
+            let mut found = titles::find(&data, &mut rep.progress());
+            // a few tracks are named only in the game's general text table (checked against the credits)
+            let credits: Vec<Value> = load_json(&p_credits).unwrap_or_default();
+            let extra = titles::fill_from_game_text(&data, &credits, &mut found);
+            if extra > 0 {
+                log(format!("{extra} more song titles from the game's general text"));
+            }
             if !found.is_empty() {
                 let n = found.len();
                 write_json(&titles_path, &Value::Object(found), Some(1), false)?;

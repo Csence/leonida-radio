@@ -5,7 +5,9 @@
     "After each item the station takes its table's row for the PREVIOUS category ('start' when there is none) and makes one weighted random pick among its options.",
     "An option's weight is the product of its conditions; conditions marked 'modifier' scale every OTHER option instead. An option is dropped if its category has nothing to play on the station, if none of its conditions applies, or if its weight is 0 or less.",
     "Condition types: const; secondsSince (seconds since the category last finished -> curve: [[x, y], ...], linear, x clamped to the end points, y not); runLength (items in a row of the category, ending with the previous one -> table, value at floor(x)); playerStation (yes); hourOfDay (local hour, 0-24 -> curve).",
-    "Category names: MUSIC_NIGHT (RADIO_TRACK_CATEGORY_MUSIC_NIGHT) and MUSIC_DJ2 (RADIO_TRACK_CATEGORY_MUSIC_DJ2) are music lists and play the station's songs. DJ_BANTER_STORY (RADIO_TRACK_CATEGORY_DJ_BANTER_STORY) plays the station's long DJ segments. Names in CAT_<hash> form are game categories the player has no clips for, so they're always dropped. NEWS uses the game's rule for when no fresh story is waiting (at most once an hour)."
+    "Category names: MUSIC_NIGHT (RADIO_TRACK_CATEGORY_MUSIC_NIGHT) and MUSIC_DJ2 (RADIO_TRACK_CATEGORY_MUSIC_DJ2) are music lists and play the station's songs. DJ_BANTER_STORY (RADIO_TRACK_CATEGORY_DJ_BANTER_STORY) plays the station's long DJ segments. Names in CAT_<hash> form are game categories the player has no clips for, so they're always dropped. NEWS uses the game's rule for when no fresh story is waiting (at most once an hour).",
+    "'djLines' is what the DJ says over a song's intro and outro, per transition table (the game's station objects point to these option sets next to their table). Each time the DJ talks over an intro or outro, one weighted pick is made among the options, as for the tables: 'intro' and 'outro' are the plain dj_intro_NN and dj_outro_NN lines, 'time' a time-of-day line (dj_tod_morning/afternoon/evening_NN), 'weather' a weather line (dj_weather_good_NN when it's sunny between 9:00 and 15:59, dj_weather_bad_NN when it rains, otherwise nothing is said). CTX_<hash> options are about the player's car in the game and are always dropped.",
+    "DJ line condition types: secondsSinceLine (seconds since a line of that kind was said -> curve, 'never' before the first); currentIs / nextIs (the song's category, or the category of the item after it: yes or no); hourOfDay; const. 'unknown' conditions evaluate to no value."
   ],
   "tuneInStart": [
     0.1,
@@ -6285,6 +6287,7414 @@
           }
         ]
       }
+    }
+  },
+  "djLines": {
+    "0x2905": {
+      "intro": [
+        {
+          "line": "intro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "CTX_14398F13",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        }
+      ],
+      "outro": [
+        {
+          "line": "outro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_6EEB7FE4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x34"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_395008D9",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A69CD028",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_395008D9",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_6EEB7FE4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_395008D9",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A838719F",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_6EEB7FE4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_395008D9",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_6EEB7FE4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_395008D9",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "0x2809": {
+      "intro": [
+        {
+          "line": "intro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "CTX_14398F13",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        }
+      ],
+      "outro": [
+        {
+          "line": "outro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x34"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_F81459C1",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A69CD028",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A838719F",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "0x28ea": {
+      "intro": [
+        {
+          "line": "intro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x29"
+            }
+          ]
+        },
+        {
+          "line": "CTX_14398F13",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  2.0
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  2.0
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ],
+      "outro": [
+        {
+          "line": "outro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A69CD028",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  2.0
+                ]
+              ],
+              "never": 0.7
+            }
+          ]
+        },
+        {
+          "line": "CTX_A838719F",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  2.0
+                ]
+              ],
+              "never": 0.7
+            }
+          ]
+        }
+      ]
+    },
+    "0x28c4": {
+      "intro": [
+        {
+          "line": "intro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "CTX_14398F13",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        }
+      ],
+      "outro": [
+        {
+          "line": "outro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x34"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_F81459C1",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A69CD028",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A838719F",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "0x2865": {
+      "intro": [
+        {
+          "line": "intro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_14398F13",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ],
+      "outro": [
+        {
+          "line": "outro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x34"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_F81459C1",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A69CD028",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A838719F",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "0x2891": {
+      "intro": [
+        {
+          "line": "intro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_14398F13",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ],
+      "outro": [
+        {
+          "line": "outro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x34"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_F81459C1",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A69CD028",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_20E2BCB0",
+              "yes": 0.0,
+              "no": 1.0,
+              "modifier": true
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_04CB381F",
+              "yes": 0.0,
+              "no": 1.0,
+              "modifier": true
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A838719F",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "0x2826": {
+      "intro": [
+        {
+          "line": "intro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_35224942",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_35224942",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_35224942",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "CTX_14398F13",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_35224942",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_35224942",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 2.0,
+              "no": 0.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_35224942",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        }
+      ],
+      "outro": [
+        {
+          "line": "outro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_35224942",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x34"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A69CD028",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_35224942",
+              "yes": 5.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_35224942",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A838719F",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_35224942",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "0x2840": {
+      "intro": [
+        {
+          "line": "intro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "CTX_14398F13",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        }
+      ],
+      "outro": [
+        {
+          "line": "outro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x34"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_F81459C1",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A69CD028",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A838719F",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "0x2812": {
+      "intro": [
+        {
+          "line": "intro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_14398F13",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ],
+      "outro": [
+        {
+          "line": "outro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x34"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_F81459C1",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A69CD028",
+          "conditions": [
+            {
+              "type": "nextIs",
+              "cat": "CAT_F8BF94E8",
+              "yes": 0.0,
+              "no": 1.0,
+              "modifier": true
+            },
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A838719F",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "0x2976": {
+      "intro": [
+        {
+          "line": "intro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "hourOfDay",
+              "curve": [
+                [
+                  5.99,
+                  0.0
+                ],
+                [
+                  6.0,
+                  1.0
+                ],
+                [
+                  20.99,
+                  1.0
+                ],
+                [
+                  21.0,
+                  0.0
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "line": "CTX_14398F13",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "hourOfDay",
+              "curve": [
+                [
+                  5.99,
+                  0.0
+                ],
+                [
+                  6.0,
+                  1.0
+                ],
+                [
+                  20.99,
+                  1.0
+                ],
+                [
+                  21.0,
+                  0.0
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "hourOfDay",
+              "curve": [
+                [
+                  5.99,
+                  0.0
+                ],
+                [
+                  6.0,
+                  1.0
+                ],
+                [
+                  20.99,
+                  1.0
+                ],
+                [
+                  21.0,
+                  0.0
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "hourOfDay",
+              "curve": [
+                [
+                  5.99,
+                  0.0
+                ],
+                [
+                  6.0,
+                  1.0
+                ],
+                [
+                  20.99,
+                  1.0
+                ],
+                [
+                  21.0,
+                  0.0
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "outro": [
+        {
+          "line": "outro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x34"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_F81459C1",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "hourOfDay",
+              "curve": [
+                [
+                  5.99,
+                  0.0
+                ],
+                [
+                  6.0,
+                  1.0
+                ],
+                [
+                  20.99,
+                  1.0
+                ],
+                [
+                  21.0,
+                  0.0
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "line": "CTX_A69CD028",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "hourOfDay",
+              "curve": [
+                [
+                  5.99,
+                  0.0
+                ],
+                [
+                  6.0,
+                  1.0
+                ],
+                [
+                  20.99,
+                  1.0
+                ],
+                [
+                  21.0,
+                  0.0
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "line": "CTX_A838719F",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "hourOfDay",
+              "curve": [
+                [
+                  5.99,
+                  0.0
+                ],
+                [
+                  6.0,
+                  1.0
+                ],
+                [
+                  20.99,
+                  1.0
+                ],
+                [
+                  21.0,
+                  0.0
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "hourOfDay",
+              "curve": [
+                [
+                  5.99,
+                  0.0
+                ],
+                [
+                  6.0,
+                  1.0
+                ],
+                [
+                  20.99,
+                  1.0
+                ],
+                [
+                  21.0,
+                  0.0
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "0x28d4": {
+      "intro": [
+        {
+          "line": "intro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "unknown",
+              "game": "0x29"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_14398F13",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x29"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "unknown",
+              "game": "0x29"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "unknown",
+              "game": "0x29"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ],
+      "outro": [
+        {
+          "line": "outro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x34"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_F81459C1",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_99AC66A7",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A69CD028",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_99AC66A7",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_99AC66A7",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A838719F",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_99AC66A7",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_99AC66A7",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "0x28b0": {
+      "intro": [
+        {
+          "line": "intro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "CTX_14398F13",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        }
+      ],
+      "outro": [
+        {
+          "line": "outro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x34"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_F81459C1",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A69CD028",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A838719F",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "0x287d": {
+      "intro": [
+        {
+          "line": "intro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "CTX_14398F13",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x35"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0xc5"
+            }
+          ]
+        }
+      ],
+      "outro": [
+        {
+          "line": "outro",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 0.5
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "unknown",
+              "game": "0x34"
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "CAT_F81459C1",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A69CD028",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "time",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "time",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  500.0,
+                  0.0
+                ],
+                [
+                  1200.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "CTX_A838719F",
+          "conditions": [
+            {
+              "type": "const",
+              "value": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        },
+        {
+          "line": "weather",
+          "conditions": [
+            {
+              "type": "secondsSinceLine",
+              "line": "weather",
+              "curve": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  0.0
+                ],
+                [
+                  700.0,
+                  1.5
+                ]
+              ],
+              "never": 0.7
+            },
+            {
+              "type": "nextIs",
+              "cat": "ADVERT",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "NEWS",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_72FF27D4",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_91C7BB7D",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DB104EF5",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_DF85922C",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "CAT_D3F02D44",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "TALK",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "currentIs",
+              "cat": "WEATHER",
+              "yes": 0.0,
+              "no": 1.0
+            },
+            {
+              "type": "nextIs",
+              "cat": "DJ_BANTER_STORY",
+              "yes": 0.0,
+              "no": 1.0
+            }
+          ]
+        }
+      ]
     }
   }
 }

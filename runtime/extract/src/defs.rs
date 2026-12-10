@@ -7,13 +7,40 @@
 //! archives (long segments sharing a few trackids, no dj markers) become 'talk' stations that play
 //! their segments in order.
 //!
-//! DJ line names are joaat hashes; recovered so far: dj_intro_NN, dj_outro_NN, dj_to_news_NN.
+//! DJ line names are joaat hashes; recovered so far: dj_intro_NN, dj_outro_NN, dj_to_news_NN, and
+//! inside dj_general dj_weather_good_NN, dj_weather_bad_NN and dj_tod_morning/afternoon/evening_NN
+//! (see line_tag).
 use crate::catalog::{joaat, Entry, StreamEntry};
 use crate::pyjson::{self, hex, round0};
 use crate::scan::NestedRow;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
+
+/// The tag stations.json gives a DJ line the game says only in a certain situation, by its stream ID:
+/// ("weather", "good" | "bad") for dj_weather_good_NN (sunshine and heat) and dj_weather_bad_NN (rain and
+/// storms), ("tod", "morning" | "afternoon" | "evening") for dj_tod_<part of day>_NN. The game says them
+/// over a song's intro or outro, in place of the usual line (radio_rules.json "djLines"). They stay in
+/// dj_general, so no file is renamed; the player tells them apart by the tag.
+pub fn line_tag(id: u32) -> Option<(&'static str, &'static str)> {
+    static T: OnceLock<HashMap<u32, (&'static str, &'static str)>> = OnceLock::new();
+    T.get_or_init(|| {
+        [
+            ("dj_weather_good", ("weather", "good")),
+            ("dj_weather_bad", ("weather", "bad")),
+            ("dj_tod_morning", ("tod", "morning")),
+            ("dj_tod_afternoon", ("tod", "afternoon")),
+            ("dj_tod_evening", ("tod", "evening")),
+            ("dj_tod_night", ("tod", "night")),
+        ]
+        .into_iter()
+        .flat_map(|(b, t)| (1..100).map(move |n| (joaat(&format!("{b}_{n:02}")) & 0x1fff_ffff, t)))
+        .collect()
+    })
+    .get(&id)
+    .copied()
+}
 
 /// 215 stereo 25-70 s clips with no songs: the shared advert pool.
 const AD_ARCHIVE: u64 = 0x1effae000;
@@ -224,17 +251,23 @@ pub fn build(cat: &[Entry], nested: &[NestedRow], log: &mut dyn FnMut(String)) -
     let mut stations: Vec<Building> = Vec::new();
     let mut talk_shows: Vec<(&Info, Vec<&StreamEntry>)> = Vec::new();
     let mut longform: Vec<&StreamEntry> = Vec::new();
-    let mut seen: HashSet<(i64, i64)> = HashSet::new();
+    // track ID -> lengths already placed. A stream with the same track ID and the same length (within 0.05 s) is
+    // a second copy of the same audio and is left out. Rounding the length to whole seconds wasn't enough: some
+    // different streams share a track ID and differ by a fraction of a second (a second version of a song, or the
+    // segments of one show), and three of those were being dropped.
+    let mut seen: HashMap<i64, Vec<f64>> = HashMap::new();
     let mut deferred: Vec<(&Info, Vec<&StreamEntry>)> = Vec::new();
     for info in &infos {
         let mut songs = Vec::new();
         for &s in &info.songs {
             let key = (s.trackid.unwrap() as i64, round0(s.dur));
-            if !seen.insert(key) {
+            let lengths = seen.entry(key.0).or_default();
+            if lengths.iter().any(|&d| (d - s.dur).abs() < 0.05) {
                 // identical track stored twice (e.g. two copies of a long mix)
                 log(format!("  duplicate skipped: {} {key:?}", hex(s.off)));
                 continue;
             }
+            lengths.push(s.dur);
             songs.push(s);
         }
         if songs.is_empty() {

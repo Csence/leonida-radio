@@ -117,3 +117,119 @@ pub fn find(buf: &[u8], progress: &mut dyn FnMut(f64, &str)) -> Map<String, Valu
     }
     Map::new()
 }
+
+// ---- titles the radio table leaves out ------------------------------------------------------------
+
+/// The game's general text table in data.rpf (this build): mission lines, item names and so on, one PRD0
+/// resource with its strings inside. It also holds `<track id>S` / `<track id>A` for a few radio tracks
+/// that the radio table doesn't name.
+const GAME_TEXT_OFFSET: usize = 0x19BE010;
+/// A virtual address in a PRD0 resource: 0x50000000 + offset in the resource.
+const VIRTUAL_BASE: u64 = 0x5000_0000;
+
+/// {key: value} and the strings of a PRD0 text table that keeps its strings inside the resource, read
+/// through the table's descriptor (header +0x38): entry bytes in the high half of +0x20, the entries at
+/// +0x28, the strings at +0x38.
+fn inline_table(buf: &[u8], pos: usize) -> Option<(HashMap<u32, u64>, Vec<Vec<u8>>)> {
+    let (page, _) = inflate_at_large(buf, pos)?;
+    if page.get(0x10..0x14) != Some(b"0DRP") {
+        return None;
+    }
+    let u64_at = |o: usize| page.get(o..o + 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()));
+    let desc = u64_at(0x38)?.checked_sub(VIRTUAL_BASE)? as usize;
+    let entry_bytes = (u64_at(desc + 0x20)? >> 32) as usize;
+    let entries = u64_at(desc + 0x28)?.checked_sub(VIRTUAL_BASE)? as usize;
+    let pool = u64_at(desc + 0x38)?.checked_sub(VIRTUAL_BASE)? as usize;
+    if entries + entry_bytes > page.len() || pool >= page.len() {
+        return None;
+    }
+    let mut map = HashMap::new();
+    for e in (entries..entries + entry_bytes).step_by(16) {
+        let key = u32::from_le_bytes(page[e..e + 4].try_into().unwrap());
+        let value = u64::from_le_bytes(page[e + 8..e + 16].try_into().unwrap());
+        if value != 0 {
+            map.insert(key, value);
+        }
+    }
+    let strings = page[pool..].split(|&b| b == 0).map(|s| s.to_vec()).collect();
+    Some((map, strings))
+}
+
+/// One zlib stream at pos, up to 16 MB.
+fn inflate_at_large(buf: &[u8], pos: usize) -> Option<(Vec<u8>, usize)> {
+    let input = buf.get(pos..buf.len().min(pos + (16 << 20)))?;
+    let z = inflate(input, true, None)?;
+    z.eof.then(|| (z.data, pos + z.consumed))
+}
+
+/// Letters and digits only, lower case: how titles are compared with the credits.
+fn norm(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Add the titles of tracks the radio table leaves out, from the game's general text table.
+///
+/// A title is taken only when it is one of the songs in the station credits. The table's string numbers
+/// are sometimes one short (where exactly the count drifts isn't known), so of the string at the number
+/// and the one after it, the one the credits name is used. The artist comes from the radio table when it
+/// has one for the track, else from the general table when it matches the credits, else from the credits.
+pub fn fill_from_game_text(buf: &[u8], credits: &[Value], found: &mut Map<String, Value>) -> usize {
+    let Some((table, strings)) = inline_table(buf, GAME_TEXT_OFFSET) else {
+        return 0;
+    };
+    let radio = radio_table(buf);
+    let mut credited: HashMap<String, (String, String)> = HashMap::new();
+    for st in credits {
+        for s in st["songs"].as_array().into_iter().flatten() {
+            let (t, a) = (s["title"].as_str().unwrap_or(""), s["artist"].as_str().unwrap_or(""));
+            if !t.is_empty() {
+                credited.entry(norm(t)).or_insert((t.to_string(), a.to_string()));
+            }
+        }
+    }
+    let string = |v: u64, d: usize| -> Option<String> {
+        if v & 0xff != 1 {
+            return None;
+        }
+        strings.get((v >> 24) as usize + d).map(|s| String::from_utf8_lossy(s).into_owned())
+    };
+    let mut added = 0;
+    for tid in 1..=MAX_TRACK_ID {
+        let id = tid.to_string();
+        if found.contains_key(&id) {
+            continue;
+        }
+        let Some(&v) = table.get(&joaat(&format!("{tid}S"))) else {
+            continue;
+        };
+        let Some((title, credit_artist)) = (0..2)
+            .filter_map(|d| string(v, d))
+            .find_map(|t| credited.get(&norm(&t)).map(|(_, a)| (t, a.clone())))
+        else {
+            continue;
+        };
+        let artist = radio
+            .get(&joaat(&format!("{tid}A")))
+            .filter(|a| !a.is_empty())
+            .cloned()
+            .or_else(|| {
+                let v = *table.get(&joaat(&format!("{tid}A")))?;
+                (0..2).filter_map(|d| string(v, d)).find(|a| norm(a) == norm(&credit_artist))
+            })
+            .unwrap_or(credit_artist);
+        found.insert(id, json!({"title": title, "artist": artist}));
+        added += 1;
+    }
+    added
+}
+
+/// The radio table's {key hash: string} (artists included where the title is missing).
+fn radio_table(buf: &[u8]) -> HashMap<u32, String> {
+    let Some((keypage, end)) = inflate_at(buf, TITLES_OFFSET) else {
+        return HashMap::new();
+    };
+    let Some((pool, _)) = inflate_at(buf, (end + 15) & !15) else {
+        return HashMap::new();
+    };
+    parse(&keypage, &pool)
+}
