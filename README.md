@@ -3,6 +3,7 @@
 A player for the in-game radio of **Grand Theft Auto VI**, running in your browser on your own PC. Use it to listen to the stations outside the game:
 
 - **Music stations** play as they do in the game. DJs talk over song intros and outros, and there are idents, ad breaks and Weasel News bulletins.
+- **The DJs talk about the song that's playing**, over its intro ("here's…") and its outro ("that was…"), with the lines the game has for each song.
 - **The DJs' weather talk** can follow the real weather in your city: on a rainy day they talk about the rain, on a sunny day about the sunshine.
 - **Talk stations and podcasts** play their shows episode by episode.
 
@@ -191,7 +192,7 @@ The paths in the table are in the library folder.
 | `server/library.py` | The checks the server makes: which game files are there, and what's extracted. |
 | `server/audio_runtime.py` | Loads the runtime audio layer (`radio_runtime.dll`) for the server. |
 | `runtime/` | The Rust part. `src/` is the runtime audio layer, which builds audio files from `audio.rpf` on request. `extract/` is the extraction (`radio_extract.exe`), which reads the game's formats and writes the library with the same audio code. `check_against_library.py` checks the runtime layer against an extracted library. See [docs/TECHNICAL.md](docs/TECHNICAL.md). |
-| `content/` | The player's own data, built into the exe: station names (`station_names.json`), genres and hosts (`station_info.json`), credits links (`station_credits.json`), song titles confirmed by ear (`track_titles.json`, which fill in tracks the game's own titles don't name), the podcast episode list (`podcasts.json`), the programming rules (`radio_rules.json`), which logo goes with which station (`logos/logos.json`), and the station index for playing from the game files (`runtime_index.json`, generated, see `docs/TECHNICAL.md`). |
+| `content/` | The player's own data, built into the exe: station names (`station_names.json`), genres and hosts (`station_info.json`), credits links (`station_credits.json`), song titles confirmed by ear (`track_titles.json`, which fill in tracks the game's own titles don't name), the podcast episode list (`podcasts.json`), the programming rules (`radio_rules.json`), which DJ lines are about which song (`dj_track_cues.json`, from the lines' names in the game), which logo goes with which station (`logos/logos.json`), and the station index for playing from the game files (`runtime_index.json`, generated, see `docs/TECHNICAL.md`). |
 | `build.ps1` | Builds `dist/RadioPlayer.exe` (Windows). |
 | `build.sh` | Builds `dist/RadioPlayer` (Linux). |
 | `requirements.txt` | What the build needs: PyInstaller. |

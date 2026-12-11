@@ -6,7 +6,7 @@
     "An option's weight is the product of its conditions; conditions marked 'modifier' scale every OTHER option instead. An option is dropped if its category has nothing to play on the station, if none of its conditions applies, or if its weight is 0 or less.",
     "Condition types: const; secondsSince (seconds since the category last finished -> curve: [[x, y], ...], linear, x clamped to the end points, y not); runLength (items in a row of the category, ending with the previous one -> table, value at floor(x)); playerStation (yes); hourOfDay (local hour, 0-24 -> curve).",
     "Category names: MUSIC_NIGHT (RADIO_TRACK_CATEGORY_MUSIC_NIGHT) and MUSIC_DJ2 (RADIO_TRACK_CATEGORY_MUSIC_DJ2) are music lists and play the station's songs. DJ_BANTER_STORY (RADIO_TRACK_CATEGORY_DJ_BANTER_STORY) plays the station's long DJ segments. Names in CAT_<hash> form are game categories the player has no clips for, so they're always dropped. NEWS uses the game's rule for when no fresh story is waiting (at most once an hour).",
-    "'djLines' is what the DJ says over a song's intro and outro, per transition table (the game's station objects point to these option sets next to their table). Each time the DJ talks over an intro or outro, one weighted pick is made among the options, as for the tables: 'intro' and 'outro' are the plain dj_intro_NN and dj_outro_NN lines, 'time' a time-of-day line (dj_tod_morning/afternoon/evening_NN), 'weather' a weather line (dj_weather_good_NN when it's sunny between 9:00 and 15:59, dj_weather_bad_NN when it rains, otherwise nothing is said). CTX_<hash> options are about the player's car in the game and are always dropped.",
+    "'djLines' is what the DJ says over a song's intro and outro, per transition table (the game's station objects point to these option sets next to their table). Each time the DJ talks over an intro or outro, one weighted pick is made among the options, as for the tables: 'intro' and 'outro' are the plain dj_intro_NN and dj_outro_NN lines, 'time' a time-of-day line (dj_tod_morning/afternoon/evening_NN), 'weather' a weather line (dj_weather_good_NN when it's sunny between 9:00 and 15:59, dj_weather_bad_NN when it rains, otherwise nothing is said). 'song_intro' and 'song_outro' are the lines about the playing song (dj_intro_<song>_NN, dj_outro_<song>_NN; content/dj_track_cues.json says which lines are about which song). CTX_A69CD028 reads a context from the track's data that the player can't resolve, and is always dropped.",
     "DJ line condition types: secondsSinceLine (seconds since a line of that kind was said -> curve, 'never' before the first); currentIs / nextIs (the song's category, or the category of the item after it: yes or no); hourOfDay; const. 'unknown' conditions evaluate to no value."
   ],
   "tuneInStart": [
@@ -6334,7 +6334,7 @@
           ]
         },
         {
-          "line": "CTX_14398F13",
+          "line": "song_intro",
           "conditions": [
             {
               "type": "const",
@@ -6699,7 +6699,7 @@
           ]
         },
         {
-          "line": "CTX_A838719F",
+          "line": "song_outro",
           "conditions": [
             {
               "type": "const",
@@ -6933,7 +6933,7 @@
           ]
         },
         {
-          "line": "CTX_14398F13",
+          "line": "song_intro",
           "conditions": [
             {
               "type": "const",
@@ -7286,7 +7286,7 @@
           ]
         },
         {
-          "line": "CTX_A838719F",
+          "line": "song_outro",
           "conditions": [
             {
               "type": "const",
@@ -7480,7 +7480,7 @@
           ]
         },
         {
-          "line": "CTX_14398F13",
+          "line": "song_intro",
           "conditions": [
             {
               "type": "const",
@@ -7726,7 +7726,7 @@
           ]
         },
         {
-          "line": "CTX_A838719F",
+          "line": "song_outro",
           "conditions": [
             {
               "type": "const",
@@ -7949,7 +7949,7 @@
           ]
         },
         {
-          "line": "CTX_14398F13",
+          "line": "song_intro",
           "conditions": [
             {
               "type": "const",
@@ -8302,7 +8302,7 @@
           ]
         },
         {
-          "line": "CTX_A838719F",
+          "line": "song_outro",
           "conditions": [
             {
               "type": "const",
@@ -8514,7 +8514,7 @@
           ]
         },
         {
-          "line": "CTX_14398F13",
+          "line": "song_intro",
           "conditions": [
             {
               "type": "const",
@@ -8855,7 +8855,7 @@
           ]
         },
         {
-          "line": "CTX_A838719F",
+          "line": "song_outro",
           "conditions": [
             {
               "type": "const",
@@ -9067,7 +9067,7 @@
           ]
         },
         {
-          "line": "CTX_14398F13",
+          "line": "song_intro",
           "conditions": [
             {
               "type": "const",
@@ -9422,7 +9422,7 @@
           ]
         },
         {
-          "line": "CTX_A838719F",
+          "line": "song_outro",
           "conditions": [
             {
               "type": "const",
@@ -9656,7 +9656,7 @@
           ]
         },
         {
-          "line": "CTX_14398F13",
+          "line": "song_intro",
           "conditions": [
             {
               "type": "const",
@@ -10027,7 +10027,7 @@
           ]
         },
         {
-          "line": "CTX_A838719F",
+          "line": "song_outro",
           "conditions": [
             {
               "type": "const",
@@ -10249,7 +10249,7 @@
           ]
         },
         {
-          "line": "CTX_14398F13",
+          "line": "song_intro",
           "conditions": [
             {
               "type": "const",
@@ -10602,7 +10602,7 @@
           ]
         },
         {
-          "line": "CTX_A838719F",
+          "line": "song_outro",
           "conditions": [
             {
               "type": "const",
@@ -10814,7 +10814,7 @@
           ]
         },
         {
-          "line": "CTX_14398F13",
+          "line": "song_intro",
           "conditions": [
             {
               "type": "const",
@@ -11144,7 +11144,7 @@
           ]
         },
         {
-          "line": "CTX_A838719F",
+          "line": "song_outro",
           "conditions": [
             {
               "type": "const",
@@ -11341,7 +11341,7 @@
           ]
         },
         {
-          "line": "CTX_14398F13",
+          "line": "song_intro",
           "conditions": [
             {
               "type": "const",
@@ -11751,7 +11751,7 @@
           ]
         },
         {
-          "line": "CTX_A838719F",
+          "line": "song_outro",
           "conditions": [
             {
               "type": "const",
@@ -11997,7 +11997,7 @@
           ]
         },
         {
-          "line": "CTX_14398F13",
+          "line": "song_intro",
           "conditions": [
             {
               "type": "const",
@@ -12374,7 +12374,7 @@
           ]
         },
         {
-          "line": "CTX_A838719F",
+          "line": "song_outro",
           "conditions": [
             {
               "type": "const",
@@ -12602,7 +12602,7 @@
           ]
         },
         {
-          "line": "CTX_14398F13",
+          "line": "song_intro",
           "conditions": [
             {
               "type": "const",
@@ -12955,7 +12955,7 @@
           ]
         },
         {
-          "line": "CTX_A838719F",
+          "line": "song_outro",
           "conditions": [
             {
               "type": "const",
@@ -13171,7 +13171,7 @@
           ]
         },
         {
-          "line": "CTX_14398F13",
+          "line": "song_intro",
           "conditions": [
             {
               "type": "const",
@@ -13524,7 +13524,7 @@
           ]
         },
         {
-          "line": "CTX_A838719F",
+          "line": "song_outro",
           "conditions": [
             {
               "type": "const",

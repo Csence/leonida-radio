@@ -8,8 +8,28 @@ export interface Clip {
   weather?: 'good' | 'bad';
   /** A DJ line about the time of day (dj_tod_morning_NN, ...). */
   tod?: 'morning' | 'afternoon' | 'evening' | 'night';
+  /**
+   * A DJ line about one of the station's songs (content/dj_track_cues.json): the game's dj_intro_<song>_NN, said over
+   * the song's intro ("Here's <song>"), or dj_outro_<song>_NN, over its outro ("That was <song>"). Set when the
+   * stations load.
+   */
+  cue?: TrackCue;
   /** How much quieter than its file the game plays it, in hundredths of a dB (the file is peak-normalised). */
   headroom?: number;
+}
+
+/** The song a DJ line is about, by track ID (0: a song the player can't tell), and when the DJ says it: over the
+ *  song's intro (before) or its outro (after). */
+export interface TrackCue {
+  track: number;
+  when: 'before' | 'after';
+  /** The line's name in the game, without the _NN (dj_intro_lemon); absent when it was matched by transcript. */
+  name?: string;
+}
+
+/** content/dj_track_cues.json: the DJ lines that name a song, by their `src`. */
+export interface TrackCues {
+  lines?: Record<string, TrackCue>;
 }
 
 /** The weather in the listener's city (GET /api/weather, server/weather.py): the two facts the game's DJs go by. */
@@ -35,7 +55,7 @@ export interface WeatherNow {
 }
 
 /** What the DJ talks about over a song's intro or outro: one option of the game's DJ line sets. */
-export type DjLineKind = 'intro' | 'outro' | 'time' | 'weather' | string;
+export type DjLineKind = 'intro' | 'outro' | 'time' | 'weather' | 'song_intro' | 'song_outro' | string;
 
 /** One option of a DJ line set (radio_rules.json djLines): a kind of line and the conditions that weigh it. */
 export interface DjLineOption {

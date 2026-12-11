@@ -13,6 +13,7 @@ import {
   Show,
   Station,
   StationInfo,
+  TrackCues,
   TrackTitle,
   WeatherNow,
   Window,
@@ -130,8 +131,9 @@ const WEATHER_MS = 10 * 60 * 1000;
 function partOfDay(hour: number): 'morning' | 'afternoon' | 'evening' | 'night' {
   return hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : hour >= 17 && hour < 22 ? 'evening' : 'night';
 }
-/** DJ lines the game says only in a certain situation (weather, time of day) are tagged; the rest are plain. */
-const plainLines = (pool: Clip[] | undefined) => pool?.filter((c) => !c.weather && !c.tod);
+/** DJ lines the game says only in a certain situation (weather, time of day, around the song they name) are tagged; the
+ *  rest are plain. */
+const plainLines = (pool: Clip[] | undefined) => pool?.filter((c) => !c.weather && !c.tod && !c.cue);
 
 // A DJ line that fits inside a marker window: prefer lines that fill most of it.
 const fitsWindow = (c: Clip, win: number) => win >= 2 && c.dur <= win + 0.3 && c.dur >= Math.min(2.5, win * 0.35);
@@ -309,7 +311,7 @@ export class RadioService {
       const res = await fetch(ROOT + 'stations.json', { cache: 'no-cache' });
       if (!res.ok) throw new Error(`stations.json ${res.status}`);
       const data = (await res.json()) as RadioData;
-      const [names, link, credits, titles, byEar, logos, podcasts, info, rules] = await Promise.all([
+      const [names, link, credits, titles, byEar, logos, podcasts, info, rules, cues] = await Promise.all([
         json<Record<string, string>>('station_names.json', {}),
         json<Record<string, string>>('station_credits.json', {}),
         json<{ station: string; songs: { title: string; artist: string }[]; hosts: string[] }[]>(
@@ -323,11 +325,17 @@ export class RadioService {
         json<{ shows?: Show[] }>('podcasts.json', {}),
         json<{ stations?: Record<string, StationInfo> }>('station_info.json', {}),
         json<RadioRules | null>('radio_rules.json', null),
+        // the DJ lines that name a song: matched to the songs by transcript (research/tools/dj_track_cues.py)
+        json<TrackCues>('dj_track_cues.json', {}),
       ]);
       this.rules = rules?.tables || rules?.transitions ? rules : DEFAULT_RULES;
       data.shared ??= {};
       data.stations.forEach((st, i) => {
         st.index = i;
+        for (const c of st.clips['dj_general'] ?? []) {
+          const cue = cues.lines?.[c.src];
+          if (cue) c.cue = cue;
+        }
         st.defaultName = st.name;
         st.name = (names[st.slug] ?? '').trim() || st.name;
         if (logos[st.slug]) st.logo = ROOT + logos[st.slug];
@@ -844,12 +852,27 @@ export class RadioService {
       const d = new Date((startAt + at) * 1000);
       return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
     };
-    const linesFor = (o: DjLineOption, at: number): Clip[] | null => {
+    // The lines about a song (dj_track_cues.json), by track ID: the game's dj_intro_<song>_NN and dj_outro_<song>_NN.
+    const songLines = new Map<number, Clip[]>();
+    for (const c of general)
+      if (c.cue?.track) songLines.set(c.cue.track, [...(songLines.get(c.cue.track) ?? []), c]);
+    const linesFor = (o: DjLineOption, at: number, win: number, song: Station['songs'][number]): Clip[] | null => {
       switch (o.line) {
         case 'intro':
           return C['dj_intro'] ?? null;
         case 'outro':
           return C['dj_outro'] ?? null;
+        case 'song_intro':
+        case 'song_outro': {
+          // DJ_INTRO_<song> / DJ_OUTRO_<song> for the playing song (0x14245a1a0). When none of its lines fits (or it
+          // has none), 0x142459e10 finds no variation and 0x1411b1900 retries with the option's follow-up context,
+          // which 0x141f743c0 turns into the plain intro or outro context (set up in 0x145b7cd10)
+          const intro = o.line === 'song_intro';
+          const own = (song.trackid ? (songLines.get(song.trackid) ?? []) : []).filter(
+            (c) => c.cue!.when === (intro ? 'before' : 'after'),
+          );
+          return own.some((c) => fitsWindow(c, win)) ? own : (C[intro ? 'dj_intro' : 'dj_outro'] ?? null);
+        }
         case 'time': {
           if (!todLines.length) return null;
           const part = partOfDay(Math.floor(hourAt(at)));
@@ -861,10 +884,17 @@ export class RadioService {
           return k ? weatherLines.filter((c) => c.weather === k) : [];
         }
         default:
-          return null; // the game's lines about the player's car: none here
+          return null; // CTX_A69CD028: a context from the track's data the player can't resolve
       }
     };
-    const talkOver = (which: 'intro' | 'outro', win: number, at: number, cur: Category, next: Category | null) => {
+    const talkOver = (
+      which: 'intro' | 'outro',
+      win: number,
+      at: number,
+      cur: Category,
+      next: Category | null,
+      song: Station['songs'][number],
+    ) => {
       const set = djSet?.[which];
       if (!set) {
         // no DJ line set for this station: its plain line, or now and then another of its lines
@@ -891,7 +921,7 @@ export class RadioService {
       };
       const opts: { o: DjLineOption; pool: Clip[]; w: number; mod: number }[] = [];
       for (const o of set) {
-        const pool = linesFor(o, at);
+        const pool = linesFor(o, at, win, song);
         // dropped: the station has no lines of that kind, or none fits this window (the windows are the player's own
         // limit). Kept: a weather or time-of-day kind that resolves to no line now; picking it means silence, as in
         // the game (0x142459d50 fails, so 0x1411b1900 sets up no line)
@@ -961,7 +991,7 @@ export class RadioService {
         let intro: Clip | null = null,
           outro: Clip | null = null;
         if (r() < (R.djIntroChance ?? 0.6))
-          intro = talkOver('intro', s.intro[1] - s.intro[0], begin + s.intro[0], cat, null);
+          intro = talkOver('intro', s.intro[1] - s.intro[0], begin + s.intro[0], cat, null, s);
         clock += s.dur;
         count++;
         last[cat] = { t: clock, n: count };
@@ -972,7 +1002,7 @@ export class RadioService {
         const mixDue = mixes.length > 0 && clock >= nextMix;
         if (!mixDue) pending = pickCat();
         if (r() < (R.djOutroChance ?? 0.4))
-          outro = talkOver('outro', s.outro[1] - s.outro[0], begin + s.outro[0], cat, pending);
+          outro = talkOver('outro', s.outro[1] - s.outro[0], begin + s.outro[0], cat, pending, s);
         yield { type: 'song', song: s, intro, outro };
         continue;
       }
@@ -1169,7 +1199,9 @@ export class RadioService {
           if (at < ctx.currentTime + 0.3) continue; // window already passed (joined mid-song)
           this.play(vb, this.voiceGain, at, 0, line.headroom);
           this.duck(at, at + vb.duration);
-          talk.push(lab + (line.weather ? ' (weather)' : line.tod ? ' (time of day)' : ''));
+          talk.push(
+            lab + (line.weather ? ' (weather)' : line.tod ? ' (time of day)' : line.cue ? ' (about the song)' : ''),
+          );
         }
         const known = this.titleOf(s);
         const title = known

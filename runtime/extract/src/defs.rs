@@ -9,7 +9,8 @@
 //!
 //! DJ line names are joaat hashes; recovered so far: dj_intro_NN, dj_outro_NN, dj_to_news_NN, and
 //! inside dj_general dj_weather_good_NN, dj_weather_bad_NN and dj_tod_morning/afternoon/evening_NN
-//! (see line_tag).
+//! (see line_tag), and dj_intro_<song>_NN / dj_outro_<song>_NN, the lines about each song, which
+//! content/dj_track_cues.json lists (research/tools/dj_track_cues.py).
 use crate::catalog::{joaat, Entry, StreamEntry};
 use crate::pyjson::{self, hex, round0};
 use crate::scan::NestedRow;

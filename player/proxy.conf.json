@@ -42,5 +42,13 @@
   "/radio_rules.json": {
     "target": "http://localhost:8770",
     "secure": false
+  },
+  "/dj_track_cues.json": {
+    "target": "http://localhost:8770",
+    "secure": false
+  },
+  "/content": {
+    "target": "http://localhost:8770",
+    "secure": false
   }
 }
